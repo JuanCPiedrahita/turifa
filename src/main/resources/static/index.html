@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="es">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="theme-color" content="#122a26">
+	<meta name="description" content="Descubre los sorteos Turifa y reserva tus números favoritos.">
+	<title>Turifa | Sorteos con ilusión</title>
+	<link rel="stylesheet" href="/styles.css">
+	<script src="/app.js" defer></script>
+</head>
+<body>
+	<header class="site-header">
+		<a class="brand" href="#home" aria-label="Turifa, inicio"><span class="brand-mark">T</span><span>turifa<span class="brand-period">.</span></span></a>
+		<nav class="main-nav" aria-label="Navegación principal">
+			<a href="#home" data-nav="home">Sorteos</a>
+			<a href="#admin" data-nav="admin">Administración</a>
+		</nav>
+		<div class="header-account">
+			<span id="admin-name" class="admin-name" hidden></span>
+			<button id="logout-button" class="button button-outline button-small" type="button" hidden>Cerrar sesión</button>
+			<a class="header-link" href="#admin">Acceso administrador <span aria-hidden="true">↗</span></a>
+		</div>
+	</header>
+
+	<main>
+		<section id="home-view" class="view">
+			<div class="hero">
+				<div class="hero-copy">
+					<p class="eyebrow"><span class="live-dot"></span> TU PRÓXIMA HISTORIA EMPIEZA AQUÍ</p>
+					<h1>Un número.<br><span class="highlight">Una gran ilusión.</span></h1>
+					<p class="hero-description">Elige tu número favorito y participa en nuestros sorteos. Tu oportunidad está a un boleto de distancia.</p>
+					<a class="button button-bright" href="#raffles">Explorar sorteos <span aria-hidden="true">↓</span></a>
+				</div>
+				<div class="hero-art" aria-hidden="true">
+					<div class="sun-disc"></div>
+					<div class="ticket ticket-back"><span>SUERTE</span><strong>08</strong><small>UN BUEN DÍA</small></div>
+					<div class="ticket ticket-front"><span>TU NÚMERO</span><strong>27</strong><small>ESTÁ POR VENIR</small></div>
+					<div class="spark spark-one">✳</div><div class="spark spark-two">✦</div>
+					<div class="art-caption">La suerte también se elige.</div>
+				</div>
+			</div>
+
+			<section id="raffles" class="content-section">
+				<div class="section-heading">
+					<div><p class="eyebrow eyebrow-dark">ELIGE TU OPORTUNIDAD</p><h2>Sorteos disponibles</h2></div>
+					<p class="section-note">Encuentra el tuyo. Escoge tus números.<br>Y deja que la ilusión haga lo suyo.</p>
+				</div>
+				<div id="raffle-grid" class="raffle-grid" aria-live="polite">
+					<div class="loading-card"><span class="spinner"></span> Cargando sorteos…</div>
+				</div>
+			</section>
+
+			<section id="raffle-detail" class="detail-section" hidden>
+				<button id="back-to-raffles" class="text-button" type="button">← Volver a los sorteos</button>
+				<div id="raffle-detail-content"></div>
+			</section>
+
+			<section class="how-section">
+				<p class="eyebrow eyebrow-dark">ASÍ DE FÁCIL</p>
+				<h2>Tu camino a la suerte</h2>
+				<div class="steps">
+					<article><span class="step-number">01</span><h3>Elige tu sorteo</h3><p>Explora las oportunidades activas y encuentra la que te emociona.</p></article>
+					<article><span class="step-number">02</span><h3>Escoge tus números</h3><p>Selecciona tus favoritos y completa tus datos para reservarlos.</p></article>
+					<article><span class="step-number">03</span><h3>¡A cruzar los dedos!</h3><p>Tu reserva queda lista mientras coordinas el pago.</p></article>
+				</div>
+			</section>
+		</section>
+
+		<section id="admin-view" class="view admin-view" hidden>
+			<div class="admin-heading">
+				<p class="eyebrow eyebrow-dark">TURIFA · ADMINISTRACIÓN</p>
+				<h1>Gestiona tus sorteos.</h1>
+				<p>Administra los sorteos desde un solo lugar.</p>
+			</div>
+			<div id="login-panel" class="login-panel">
+				<div class="login-intro"><span class="login-icon">↗</span><h2>Qué bueno verte</h2><p>Inicia sesión con tu cuenta de administrador para continuar.</p></div>
+				<form id="login-form" class="form-grid">
+					<label class="field field-wide">Correo electrónico<input name="email" type="email" autocomplete="username" required maxlength="254" placeholder="tu@correo.com"></label>
+					<label class="field field-wide">Contraseña<input name="password" type="password" autocomplete="current-password" required maxlength="72" placeholder="Tu contraseña"></label>
+					<button class="button button-dark field-wide" type="submit">Iniciar sesión <span aria-hidden="true">→</span></button>
+					<p id="login-error" class="form-error field-wide" role="alert"></p>
+				</form>
+			</div>
+			<div id="admin-panel" class="admin-panel" hidden>
+				<div id="raffle-toolbar" class="admin-toolbar">
+					<div><p class="eyebrow eyebrow-dark">PANEL DE CONTROL</p><h2>Tus sorteos</h2></div>
+					<div class="admin-toolbar-actions">
+						<button id="orders-view-button" class="button button-outline" type="button">Reservas y pagos</button>
+						<button id="new-raffle-button" class="button button-dark" type="button">+ Crear sorteo</button>
+					</div>
+				</div>
+				<div id="admin-raffle-list" class="admin-raffle-list"></div>
+				<div id="raffle-form-card" class="raffle-form-card" hidden>
+					<div class="form-card-heading"><div><p class="eyebrow eyebrow-dark">CONFIGURACIÓN</p><h2 id="raffle-form-title">Nuevo sorteo</h2></div><button id="cancel-edit-button" class="icon-button" type="button" aria-label="Cerrar formulario">×</button></div>
+					<form id="raffle-form" class="form-grid">
+						<input name="id" type="hidden">
+						<label class="field field-wide">Nombre del sorteo<input name="name" required maxlength="160" placeholder="Ej. Un viaje inolvidable"></label>
+						<label class="field field-wide">Descripción<textarea name="description" rows="3" placeholder="Cuéntales qué hace especial este sorteo."></textarea></label>
+						<label class="field">Primer número<input name="ticketStartNumber" type="number" min="0" required value="0"></label>
+						<label class="field">Último número<input name="ticketEndNumber" type="number" min="0" required value="99"></label>
+						<label class="field">Precio por boleto<input name="ticketPrice" type="number" min="0.01" step="0.01" required placeholder="10000"></label>
+						<label class="field">Moneda<input name="currency" type="text" minlength="3" maxlength="3" pattern="[A-Za-z]{3}" required value="COP"></label>
+						<label class="field">Máximo por orden<input name="maxTicketsPerOrder" type="number" min="1" required value="5"></label>
+						<label class="field">Minutos de reserva<input name="reservationMinutes" type="number" min="1" required value="15"></label>
+						<label class="field">Comisión vendedor (%)<input name="sellerCommissionPercent" type="number" min="0" max="100" step="0.01" required value="0"></label>
+						<label class="field">Estado<select name="status" required>
+							<option value="DRAFT">Borrador</option><option value="ACTIVE">Activo</option><option value="PAUSED">Pausado</option><option value="COMPLETED">Completado</option><option value="CANCELLED">Cancelado</option>
+						</select></label>
+						<label class="field">Inicio de ventas<input name="salesStartAt" type="datetime-local"></label>
+						<label class="field">Cierre de ventas<input name="salesEndAt" type="datetime-local"></label>
+						<label class="field field-wide">Fecha del sorteo<input name="drawAt" type="datetime-local"></label>
+						<p id="raffle-form-error" class="form-error field-wide" role="alert"></p>
+						<div class="form-actions field-wide"><button id="discard-raffle-button" class="button button-outline" type="button">Cancelar</button><button class="button button-dark" type="submit">Guardar sorteo</button></div>
+					</form>
+				</div>
+				<section id="admin-orders-view" class="admin-orders-view" hidden>
+					<div class="orders-heading">
+						<div>
+							<p class="eyebrow eyebrow-dark">VENTAS Y CLIENTES</p>
+							<h2>Reservas y pagos</h2>
+							<p>Consulta los números, quién los reservó y el estado de cada pago.</p>
+						</div>
+						<div class="orders-controls">
+							<label class="field">Estado
+								<select id="orders-status-filter">
+									<option value="">Todas las órdenes</option>
+									<option value="RESERVED">Reservadas</option>
+									<option value="PAID">Pagadas</option>
+									<option value="PENDING">Pendientes</option>
+									<option value="EXPIRED">Vencidas</option>
+									<option value="CANCELLED">Canceladas</option>
+									<option value="REFUNDED">Reembolsadas</option>
+								</select>
+							</label>
+							<button id="orders-refresh-button" class="button button-outline" type="button">Actualizar</button>
+						</div>
+					</div>
+					<button id="back-to-raffles-button" class="text-button" type="button">← Volver a sorteos</button>
+					<p id="orders-summary" class="orders-summary"></p>
+					<div id="orders-table-wrap" class="orders-table-wrap"></div>
+					<div id="orders-pagination" class="orders-pagination"></div>
+				</section>
+			</div>
+		</section>
+	</main>
+
+	<footer class="site-footer">
+		<a class="brand brand-footer" href="#home"><span class="brand-mark">T</span><span>turifa<span class="brand-period">.</span></span></a>
+		<p>La emoción de participar, con la confianza de hacerlo bien.</p><span>© Turifa</span>
+	</footer>
+	<div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

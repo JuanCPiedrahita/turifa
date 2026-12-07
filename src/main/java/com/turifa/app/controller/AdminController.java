@@ -1,0 +1,70 @@
+package com.turifa.app.controller;
+
+import java.net.URI;
+import java.util.List;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+
+import com.turifa.app.dto.RaffleAdminRequest;
+import com.turifa.app.dto.RaffleAdminResponse;
+import com.turifa.app.security.AuthenticatedUser;
+import com.turifa.app.service.AdminRaffleService;
+
+import jakarta.validation.Valid;
+
+@RestController
+@RequestMapping("/api/admin/raffles")
+public class AdminController {
+
+	private final AdminRaffleService adminRaffleService;
+
+	public AdminController(AdminRaffleService adminRaffleService) {
+		this.adminRaffleService = adminRaffleService;
+	}
+
+	@GetMapping
+	public List<RaffleAdminResponse> listRaffles() {
+		return adminRaffleService.listRaffles();
+	}
+
+	@GetMapping("/{raffleId}")
+	public RaffleAdminResponse getRaffle(@PathVariable Long raffleId) {
+		return adminRaffleService.getRaffle(raffleId);
+	}
+
+	@PostMapping
+	public ResponseEntity<RaffleAdminResponse> createRaffle(
+			@Valid @RequestBody RaffleAdminRequest request,
+			@AuthenticationPrincipal AuthenticatedUser user) {
+		RaffleAdminResponse created = adminRaffleService.createRaffle(request, user.getId());
+		URI location = ServletUriComponentsBuilder.fromCurrentRequest()
+				.path("/{raffleId}")
+				.buildAndExpand(created.id())
+				.toUri();
+		return ResponseEntity.created(location).body(created);
+	}
+
+	@PutMapping("/{raffleId}")
+	public RaffleAdminResponse updateRaffle(
+			@PathVariable Long raffleId,
+			@Valid @RequestBody RaffleAdminRequest request) {
+		return adminRaffleService.updateRaffle(raffleId, request);
+	}
+
+	@DeleteMapping("/{raffleId}")
+	public ResponseEntity<Void> cancelRaffle(@PathVariable Long raffleId) {
+		adminRaffleService.cancelRaffle(raffleId);
+		return ResponseEntity.status(HttpStatus.NO_CONTENT).build();
+	}
+}
