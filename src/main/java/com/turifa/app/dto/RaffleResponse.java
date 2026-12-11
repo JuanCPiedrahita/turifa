@@ -14,5 +14,7 @@ public record RaffleResponse(
 		String currency,
 		OffsetDateTime salesStartAt,
 		OffsetDateTime salesEndAt,
-		long availableTickets) {
+		long availableTickets,
+		String ownerFullName,
+		String prizeImageUrl) {
 }

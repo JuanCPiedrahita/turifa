@@ -3,6 +3,9 @@ package com.turifa.app.service;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -16,8 +19,10 @@ import com.turifa.app.enums.TicketStatus;
 import com.turifa.app.exception.BadRequestException;
 import com.turifa.app.exception.NotFoundException;
 import com.turifa.app.model.Raffle;
+import com.turifa.app.model.User;
 import com.turifa.app.repository.RaffleRepository;
 import com.turifa.app.repository.TicketRepository;
+import com.turifa.app.repository.UserRepository;
 
 @Service
 public class RaffleService {
@@ -26,22 +31,27 @@ public class RaffleService {
 
 	private final RaffleRepository raffleRepository;
 	private final TicketRepository ticketRepository;
+	private final UserRepository userRepository;
 	private final Clock clock;
 
 	public RaffleService(
 			RaffleRepository raffleRepository,
 			TicketRepository ticketRepository,
+			UserRepository userRepository,
 			Clock clock) {
 		this.raffleRepository = raffleRepository;
 		this.ticketRepository = ticketRepository;
+		this.userRepository = userRepository;
 		this.clock = clock;
 	}
 
 	@Transactional(readOnly = true)
 	public List<RaffleResponse> listRafflesOnSale() {
 		OffsetDateTime now = OffsetDateTime.now(clock);
-		return raffleRepository.findCurrentlyOnSale(RaffleStatus.ACTIVE, now).stream()
-				.map(this::toResponse)
+		List<Raffle> raffles = raffleRepository.findCurrentlyOnSale(RaffleStatus.ACTIVE, now);
+		Map<Long, User> ownersById = findOwners(raffles);
+		return raffles.stream()
+				.map(raffle -> toResponse(raffle, ownersById.get(raffle.getCreatedBy())))
 				.toList();
 	}
 
@@ -51,7 +61,7 @@ public class RaffleService {
 		Raffle raffle = raffleRepository
 				.findCurrentlyOnSaleById(raffleId, RaffleStatus.ACTIVE, now)
 				.orElseThrow(() -> new NotFoundException("Sorteo no encontrado o no disponible."));
-		return toResponse(raffle);
+		return toResponse(raffle, findOwner(raffle.getCreatedBy()));
 	}
 
 	@Transactional(readOnly = true)
@@ -80,7 +90,41 @@ public class RaffleService {
 				numbers.getContent());
 	}
 
-	private RaffleResponse toResponse(Raffle raffle) {
+	@Transactional(readOnly = true)
+	public AvailableTicketsResponse findAvailableTicketPage(Long raffleId, int ticketNumber, int pageSize) {
+		if (pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
+			throw new BadRequestException("El tamaño debe estar entre 1 y 100.");
+		}
+
+		OffsetDateTime now = OffsetDateTime.now(clock);
+		Raffle raffle = raffleRepository
+				.findCurrentlyOnSaleById(raffleId, RaffleStatus.ACTIVE, now)
+				.orElseThrow(() -> new NotFoundException("Sorteo no encontrado o no disponible."));
+		if (ticketNumber < raffle.getTicketStartNumber() || ticketNumber > raffle.getTicketEndNumber()) {
+			throw new BadRequestException("El número está fuera del rango de este sorteo.");
+		}
+
+		long availableBefore = ticketRepository.countByRaffle_IdAndStatusAndTicketNumberLessThan(
+				raffleId, TicketStatus.AVAILABLE, ticketNumber);
+		int page = Math.toIntExact(availableBefore / pageSize);
+		return listAvailableTickets(raffleId, page, pageSize);
+	}
+
+	private Map<Long, User> findOwners(List<Raffle> raffles) {
+		List<Long> ownerIds = raffles.stream()
+				.map(raffle -> raffle.getCreatedBy())
+				.filter(ownerId -> ownerId != null)
+				.distinct()
+				.toList();
+		return userRepository.findAllById(ownerIds).stream()
+				.collect(Collectors.toMap(user -> user.getId(), Function.identity()));
+	}
+
+	private User findOwner(Long ownerId) {
+		return ownerId == null ? null : userRepository.findById(ownerId).orElse(null);
+	}
+
+	private RaffleResponse toResponse(Raffle raffle, User owner) {
 		long availableTickets = ticketRepository.countByRaffle_IdAndStatus(
 				raffle.getId(), TicketStatus.AVAILABLE);
 		return new RaffleResponse(
@@ -94,6 +138,8 @@ public class RaffleService {
 				raffle.getCurrency(),
 				raffle.getSalesStartAt(),
 				raffle.getSalesEndAt(),
-				availableTickets);
+				availableTickets,
+				owner == null ? null : owner.getFullName(),
+				raffle.getPrizeImageUrl());
 	}
 }

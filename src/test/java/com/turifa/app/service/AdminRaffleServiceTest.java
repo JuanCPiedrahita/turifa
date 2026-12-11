@@ -16,19 +16,22 @@ import com.turifa.app.dto.RaffleAdminRequest;
 import com.turifa.app.dto.RaffleAdminResponse;
 import com.turifa.app.enums.RaffleStatus;
 import com.turifa.app.exception.BadRequestException;
+import com.turifa.app.exception.NotFoundException;
 import com.turifa.app.exception.ReservationConflictException;
 import com.turifa.app.model.Raffle;
 import com.turifa.app.repository.OrderRepository;
 import com.turifa.app.repository.RaffleRepository;
 import com.turifa.app.repository.TicketRepository;
+import com.turifa.app.repository.UserRepository;
 
 class AdminRaffleServiceTest {
 
 	private final RaffleRepository raffleRepository = mock(RaffleRepository.class);
 	private final TicketRepository ticketRepository = mock(TicketRepository.class);
 	private final OrderRepository orderRepository = mock(OrderRepository.class);
+	private final UserRepository userRepository = mock(UserRepository.class);
 	private final AdminRaffleService service = new AdminRaffleService(
-			raffleRepository, ticketRepository, orderRepository);
+			raffleRepository, ticketRepository, orderRepository, userRepository);
 
 	@Test
 	void createsRaffleAndItsAvailableTickets() {
@@ -49,9 +52,95 @@ class AdminRaffleServiceTest {
 	}
 
 	@Test
-	void rejectsRaffleWithMoreThanOneHundredThousandTickets() {
+	void ownerCannotUpdateAnotherOwnersRaffle() {
+		when(raffleRepository.findByIdAndCreatedByForUpdate(42L, 8L)).thenReturn(Optional.empty());
+
+		assertThrows(NotFoundException.class,
+				() -> service.updateOwnedRaffle(42L, 8L, request(10, 12, RaffleStatus.DRAFT)));
+
+		verify(raffleRepository, never()).saveAndFlush(org.mockito.ArgumentMatchers.any(Raffle.class));
+		verify(ticketRepository, never()).deleteAllByRaffleId(42L);
+	}
+
+	@Test
+	void createsOwnedRaffleInDraftAndAssociatesTheOwner() {
+		when(raffleRepository.saveAndFlush(org.mockito.ArgumentMatchers.any(Raffle.class)))
+				.thenAnswer(invocation -> {
+					Raffle raffle = invocation.getArgument(0);
+					raffle.setId(42L);
+					return raffle;
+				});
+		when(ticketRepository.createAvailableTickets(42L, 10, 12)).thenReturn(3);
+
+		RaffleAdminResponse created = service.createOwnedRaffle(
+				request(10, 12, RaffleStatus.DRAFT), 8L);
+
+		assertEquals(8L, created.createdBy());
+		assertEquals(RaffleStatus.DRAFT, created.status());
+		verify(ticketRepository).createAvailableTickets(42L, 10, 12);
+	}
+
+	@Test
+	void ownerCanActivateTheirDraftRaffle() {
+		Raffle raffle = new Raffle();
+		raffle.setId(42L);
+		raffle.setCreatedBy(8L);
+		raffle.setStatus(RaffleStatus.DRAFT);
+		when(raffleRepository.findByIdAndCreatedByForUpdate(42L, 8L)).thenReturn(Optional.of(raffle));
+		when(raffleRepository.saveAndFlush(raffle)).thenReturn(raffle);
+
+		RaffleAdminResponse updated = service.changeOwnedRaffleStatus(42L, 8L, RaffleStatus.ACTIVE);
+
+		assertEquals(RaffleStatus.ACTIVE, updated.status());
+		verify(raffleRepository).saveAndFlush(raffle);
+	}
+
+	@Test
+	void ownerCannotReopenCompletedRaffle() {
+		Raffle raffle = new Raffle();
+		raffle.setId(42L);
+		raffle.setCreatedBy(8L);
+		raffle.setStatus(RaffleStatus.COMPLETED);
+		when(raffleRepository.findByIdAndCreatedByForUpdate(42L, 8L)).thenReturn(Optional.of(raffle));
+
+		assertThrows(ReservationConflictException.class,
+				() -> service.changeOwnedRaffleStatus(42L, 8L, RaffleStatus.ACTIVE));
+
+		verify(raffleRepository, never()).saveAndFlush(org.mockito.ArgumentMatchers.any(Raffle.class));
+	}
+
+	@Test
+	void createsRaffleWithTheFullSixDigitTicketRange() {
+		when(raffleRepository.saveAndFlush(org.mockito.ArgumentMatchers.any(Raffle.class)))
+				.thenAnswer(invocation -> {
+					Raffle raffle = invocation.getArgument(0);
+					raffle.setId(42L);
+					return raffle;
+				});
+		when(ticketRepository.createAvailableTickets(42L, 0, 999_999)).thenReturn(1_000_000);
+
+		RaffleAdminResponse created = service.createRaffle(
+				request(0, 999_999, RaffleStatus.DRAFT), 7L);
+
+		assertEquals(0, created.ticketStartNumber());
+		assertEquals(999_999, created.ticketEndNumber());
+		verify(ticketRepository).createAvailableTickets(42L, 0, 999_999);
+	}
+
+	@Test
+	void rejectsTicketNumbersAboveSixDigits() {
 		assertThrows(BadRequestException.class,
-				() -> service.createRaffle(request(0, 100_000, RaffleStatus.DRAFT), 7L));
+				() -> service.createRaffle(
+						request(1_000_000, 1_000_000, RaffleStatus.DRAFT), 7L));
+
+		verify(raffleRepository, never()).saveAndFlush(org.mockito.ArgumentMatchers.any(Raffle.class));
+	}
+
+	@Test
+	void rejectsNonHttpPrizeImageUrls() {
+		assertThrows(BadRequestException.class,
+				() -> service.createRaffle(
+						request(10, 12, RaffleStatus.DRAFT, "javascript:alert(1)"), 7L));
 
 		verify(raffleRepository, never()).saveAndFlush(org.mockito.ArgumentMatchers.any(Raffle.class));
 	}
@@ -121,6 +210,11 @@ class AdminRaffleServiceTest {
 	}
 
 	private RaffleAdminRequest request(int start, int end, RaffleStatus status) {
+		return request(start, end, status, null);
+	}
+
+	private RaffleAdminRequest request(
+			int start, int end, RaffleStatus status, String prizeImageUrl) {
 		return new RaffleAdminRequest(
 				" Sorteo de prueba ",
 				"Descripción",
@@ -134,6 +228,7 @@ class AdminRaffleServiceTest {
 				null,
 				null,
 				null,
-				status);
+				status,
+				prizeImageUrl);
 	}
 }

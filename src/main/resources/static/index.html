@@ -14,12 +14,12 @@
 		<a class="brand" href="#home" aria-label="Turifa, inicio"><span class="brand-mark">T</span><span>turifa<span class="brand-period">.</span></span></a>
 		<nav class="main-nav" aria-label="Navegación principal">
 			<a href="#home" data-nav="home">Sorteos</a>
-			<a href="#admin" data-nav="admin">Administración</a>
+			<a href="#admin" data-nav="admin">Panel de gestión</a>
 		</nav>
 		<div class="header-account">
 			<span id="admin-name" class="admin-name" hidden></span>
 			<button id="logout-button" class="button button-outline button-small" type="button" hidden>Cerrar sesión</button>
-			<a class="header-link" href="#admin">Acceso administrador <span aria-hidden="true">↗</span></a>
+			<a class="header-link" href="#admin">Acceso <span aria-hidden="true">↗</span></a>
 		</div>
 	</header>
 
@@ -69,12 +69,12 @@
 
 		<section id="admin-view" class="view admin-view" hidden>
 			<div class="admin-heading">
-				<p class="eyebrow eyebrow-dark">TURIFA · ADMINISTRACIÓN</p>
+				<p class="eyebrow eyebrow-dark">TURIFA · PANEL DE GESTIÓN</p>
 				<h1>Gestiona tus sorteos.</h1>
-				<p>Administra los sorteos desde un solo lugar.</p>
+				<p>Inicia sesión para administrar tus sorteos y consultar sus ventas.</p>
 			</div>
 			<div id="login-panel" class="login-panel">
-				<div class="login-intro"><span class="login-icon">↗</span><h2>Qué bueno verte</h2><p>Inicia sesión con tu cuenta de administrador para continuar.</p></div>
+				<div class="login-intro"><span class="login-icon">↗</span><h2>Qué bueno verte</h2><p>Inicia sesión con tu cuenta de Turifa para continuar.</p></div>
 				<form id="login-form" class="form-grid">
 					<label class="field field-wide">Correo electrónico<input name="email" type="email" autocomplete="username" required maxlength="254" placeholder="tu@correo.com"></label>
 					<label class="field field-wide">Contraseña<input name="password" type="password" autocomplete="current-password" required maxlength="72" placeholder="Tu contraseña"></label>
@@ -83,28 +83,59 @@
 				</form>
 			</div>
 			<div id="admin-panel" class="admin-panel" hidden>
+				<section id="seller-panel" class="seller-panel" hidden>
+					<div class="admin-toolbar">
+						<div><p class="eyebrow eyebrow-dark">EQUIPO DE VENTAS</p><h2>Mis ventas</h2></div>
+						<a class="button button-dark" href="#home">Registrar una venta <span aria-hidden="true">→</span></a>
+					</div>
+					<p class="seller-panel-note">Elige un sorteo y reserva los números para tu comprador. Las órdenes que registres mientras tengas esta sesión iniciada quedarán asociadas a tu cuenta.</p>
+				</section>
 				<div id="raffle-toolbar" class="admin-toolbar">
-					<div><p class="eyebrow eyebrow-dark">PANEL DE CONTROL</p><h2>Tus sorteos</h2></div>
+					<div><p class="eyebrow eyebrow-dark">PANEL DE CONTROL</p><h2 id="managed-raffles-title">Tus sorteos</h2></div>
 					<div class="admin-toolbar-actions">
+						<label id="raffle-seller-filter-container" class="field raffle-seller-filter" hidden>Vendedor
+							<select id="raffle-seller-filter"><option value="">Todos los vendedores</option></select>
+						</label>
 						<button id="orders-view-button" class="button button-outline" type="button">Reservas y pagos</button>
+						<button id="commissions-view-button" class="button button-outline" type="button" hidden>Comisiones vendedores</button>
+						<button id="new-client-button" class="button button-outline" type="button" hidden>+ Crear cliente</button>
+						<button id="new-seller-button" class="button button-outline" type="button" hidden>+ Crear vendedor</button>
 						<button id="new-raffle-button" class="button button-dark" type="button">+ Crear sorteo</button>
 					</div>
 				</div>
 				<div id="admin-raffle-list" class="admin-raffle-list"></div>
+				<div id="client-form-card" class="raffle-form-card" hidden>
+					<div class="form-card-heading"><div><p id="account-form-eyebrow" class="eyebrow eyebrow-dark">ACCESO A TURIFA</p><h2 id="account-form-title">Crear cuenta cliente</h2></div><button id="cancel-client-button" class="icon-button" type="button" aria-label="Cerrar formulario">×</button></div>
+					<form id="client-form" class="form-grid">
+						<label class="field field-wide">Nombre completo<input name="fullName" required maxlength="160" autocomplete="name"></label>
+						<label class="field field-wide">Correo electrónico<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
+						<label class="field field-wide">Teléfono <span style="font-weight:400">(opcional)</span><input name="phone" type="tel" maxlength="30" autocomplete="tel"></label>
+						<label class="field field-wide">Contraseña inicial<input name="password" type="password" required minlength="12" maxlength="72" autocomplete="new-password"><small>Usa entre 12 y 72 caracteres. Compártela con el cliente por un canal seguro.</small></label>
+						<p id="client-form-error" class="form-error field-wide" role="alert"></p>
+						<div class="form-actions field-wide"><button id="discard-client-button" class="button button-outline" type="button">Cancelar</button><button id="account-form-submit" class="button button-dark" type="submit">Crear cuenta</button></div>
+					</form>
+				</div>
 				<div id="raffle-form-card" class="raffle-form-card" hidden>
 					<div class="form-card-heading"><div><p class="eyebrow eyebrow-dark">CONFIGURACIÓN</p><h2 id="raffle-form-title">Nuevo sorteo</h2></div><button id="cancel-edit-button" class="icon-button" type="button" aria-label="Cerrar formulario">×</button></div>
 					<form id="raffle-form" class="form-grid">
 						<input name="id" type="hidden">
 						<label class="field field-wide">Nombre del sorteo<input name="name" required maxlength="160" placeholder="Ej. Un viaje inolvidable"></label>
 						<label class="field field-wide">Descripción<textarea name="description" rows="3" placeholder="Cuéntales qué hace especial este sorteo."></textarea></label>
-						<label class="field">Primer número<input name="ticketStartNumber" type="number" min="0" required value="0"></label>
-						<label class="field">Último número<input name="ticketEndNumber" type="number" min="0" required value="99"></label>
+						<label class="field">Primer número<input name="ticketStartNumber" type="number" min="0" max="999999" required value="0"></label>
+						<label class="field">Último número<input name="ticketEndNumber" type="number" min="0" max="999999" required value="99"></label>
 						<label class="field">Precio por boleto<input name="ticketPrice" type="number" min="0.01" step="0.01" required placeholder="10000"></label>
 						<label class="field">Moneda<input name="currency" type="text" minlength="3" maxlength="3" pattern="[A-Za-z]{3}" required value="COP"></label>
 						<label class="field">Máximo por orden<input name="maxTicketsPerOrder" type="number" min="1" required value="5"></label>
 						<label class="field">Minutos de reserva<input name="reservationMinutes" type="number" min="1" required value="15"></label>
 						<label class="field">Comisión vendedor (%)<input name="sellerCommissionPercent" type="number" min="0" max="100" step="0.01" required value="0"></label>
-						<label class="field">Estado<select name="status" required>
+						<label class="field field-wide">Imagen del premio (archivo JPEG o PNG)
+							<input name="prizeImageFile" type="file" accept="image/jpeg,image/png">
+							<small>Máximo 5 MB. Si subes un archivo, reemplazará la URL.</small>
+						</label>
+						<label class="field field-wide">O URL/ruta pública de la imagen
+							<input name="prizeImageUrl" type="text" maxlength="2048" placeholder="https://... o /images/premio-mayor-byd-yuan-plus.jpg">
+						</label>
+						<label id="raffle-status-field" class="field">Estado<select name="status" required>
 							<option value="DRAFT">Borrador</option><option value="ACTIVE">Activo</option><option value="PAUSED">Pausado</option><option value="COMPLETED">Completado</option><option value="CANCELLED">Cancelado</option>
 						</select></label>
 						<label class="field">Inicio de ventas<input name="salesStartAt" type="datetime-local"></label>
@@ -118,8 +149,8 @@
 					<div class="orders-heading">
 						<div>
 							<p class="eyebrow eyebrow-dark">VENTAS Y CLIENTES</p>
-							<h2>Reservas y pagos</h2>
-							<p>Consulta los números, quién los reservó y el estado de cada pago.</p>
+							<h2 id="orders-title">Reservas y pagos</h2>
+							<p id="orders-description">Consulta los números, quién los reservó y el estado de cada pago.</p>
 						</div>
 						<div class="orders-controls">
 							<label class="field">Estado
@@ -140,6 +171,20 @@
 					<p id="orders-summary" class="orders-summary"></p>
 					<div id="orders-table-wrap" class="orders-table-wrap"></div>
 					<div id="orders-pagination" class="orders-pagination"></div>
+				</section>
+				<section id="admin-commissions-view" class="admin-orders-view" hidden>
+					<div class="orders-heading">
+						<div>
+							<p class="eyebrow eyebrow-dark">RESUMEN DE COMISIONES</p>
+							<h2>Comisiones de vendedores</h2>
+							<p>Solo se incluyen órdenes pagadas por canal de vendedor; se aplica el porcentaje configurado en cada sorteo.</p>
+						</div>
+						<button id="commissions-refresh-button" class="button button-outline" type="button">Actualizar</button>
+					</div>
+					<button id="back-from-commissions-button" class="text-button" type="button">← Volver a sorteos</button>
+					<p class="orders-summary">El valor es una estimación de comisión generada, no un registro de pagos o liquidaciones.</p>
+					<p id="commissions-summary" class="orders-summary"></p>
+					<div id="commissions-table-wrap" class="orders-table-wrap"></div>
 				</section>
 			</div>
 		</section>

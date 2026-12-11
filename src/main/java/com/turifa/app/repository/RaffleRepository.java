@@ -10,12 +10,51 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.turifa.app.enums.RaffleStatus;
+import com.turifa.app.enums.SalesChannel;
 import com.turifa.app.model.Raffle;
 
 import jakarta.persistence.LockModeType;
 
 public interface RaffleRepository extends JpaRepository<Raffle, Long> {
 	List<Raffle> findAllByOrderByIdDesc();
+	List<Raffle> findAllByCreatedByOrderByIdDesc(Long createdBy);
+	Optional<Raffle> findByIdAndCreatedBy(Long id, Long createdBy);
+
+	@Query("""
+			select r from Raffle r
+			where exists (
+				select o.id from Order o
+				where o.raffle.id = r.id
+				  and o.sellerUserId = :sellerId
+				  and o.salesChannel = :salesChannel
+			)
+			order by r.id desc
+			""")
+	List<Raffle> findAllWithSalesBySeller(
+			@Param("sellerId") Long sellerId,
+			@Param("salesChannel") SalesChannel salesChannel);
+
+	@Query("""
+			select r from Raffle r
+			where r.createdBy = :ownerId
+			  and exists (
+				select o.id from Order o
+				where o.raffle.id = r.id
+				  and o.sellerUserId = :sellerId
+				  and o.salesChannel = :salesChannel
+			)
+			order by r.id desc
+			""")
+	List<Raffle> findAllWithSalesBySellerAndOwner(
+			@Param("sellerId") Long sellerId,
+			@Param("ownerId") Long ownerId,
+			@Param("salesChannel") SalesChannel salesChannel);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select r from Raffle r where r.id = :id and r.createdBy = :createdBy")
+	Optional<Raffle> findByIdAndCreatedByForUpdate(
+			@Param("id") Long id,
+			@Param("createdBy") Long createdBy);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select r from Raffle r where r.id = :id")

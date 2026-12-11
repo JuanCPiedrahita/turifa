@@ -1,0 +1,94 @@
+{
+  "properties": [
+    {
+      "name": "app.raffle-images.directory",
+      "type": "java.lang.String",
+      "description": "Filesystem directory used to persist uploaded raffle prize images."
+    },
+    {
+      "name": "app.security.bootstrap-admin.enabled",
+      "type": "java.lang.Boolean",
+      "description": "Enables creation of the initial administrator account during startup."
+    },
+    {
+      "name": "app.security.bootstrap-admin.email",
+      "type": "java.lang.String",
+      "description": "Email address for the initial administrator account."
+    },
+    {
+      "name": "app.security.bootstrap-admin.full-name",
+      "type": "java.lang.String",
+      "description": "Full name for the initial administrator account."
+    },
+    {
+      "name": "app.security.bootstrap-admin.password",
+      "type": "java.lang.String",
+      "description": "Initial administrator password; provide through a protected environment variable."
+    },
+    {
+      "name": "app.payment.wompi.events-secret",
+      "type": "java.lang.String",
+      "description": "Secret used to validate Wompi webhook event signatures."
+    },
+    {
+      "name": "app.payment.wompi.private-key",
+      "type": "java.lang.String",
+      "description": "Private API key used for Wompi transaction verification."
+    },
+    {
+      "name": "app.payment.wompi.environment",
+      "type": "java.lang.String",
+      "description": "Wompi environment, such as sandbox or production."
+    },
+    {
+      "name": "app.payment.wompi.public-key",
+      "type": "java.lang.String",
+      "description": "Public key used to initialize the Wompi checkout widget."
+    },
+    {
+      "name": "app.payment.wompi.integrity-secret",
+      "type": "java.lang.String",
+      "description": "Secret used to sign Wompi checkout requests."
+    },
+    {
+      "name": "app.payment.wompi.redirect-url",
+      "type": "java.lang.String",
+      "description": "Optional URL to which Wompi redirects after checkout."
+    },
+    {
+      "name": "app.receipts.email.from",
+      "type": "java.lang.String",
+      "description": "Sender address used for purchase receipt emails."
+    },
+    {
+      "name": "app.receipts.dispatch-interval-ms",
+      "type": "java.lang.Long",
+      "description": "Delay in milliseconds between purchase receipt delivery checks."
+    },
+    {
+      "name": "app.whatsapp.phone-number-id",
+      "type": "java.lang.String",
+      "description": "WhatsApp Business phone number ID used for receipt delivery."
+    },
+    {
+      "name": "app.whatsapp.access-token",
+      "type": "java.lang.String",
+      "description": "Protected access token used to call the WhatsApp Business API."
+    },
+    {
+      "name": "app.whatsapp.graph-api-version",
+      "type": "java.lang.String",
+      "description": "Version of the Meta Graph API used for WhatsApp messages."
+    },
+    {
+      "name": "app.whatsapp.receipt-template",
+      "type": "java.lang.String",
+      "description": "Approved WhatsApp template name used to send purchase receipts."
+    },
+    {
+      "name": "app.whatsapp.template-language",
+      "type": "java.lang.String",
+      "description": "Language code configured for the WhatsApp purchase receipt template."
+    }
+  ]
+}

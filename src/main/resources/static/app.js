@@ -4,13 +4,18 @@ const detailContent = document.querySelector('#raffle-detail-content');
 const loginPanel = document.querySelector('#login-panel');
 const adminPanel = document.querySelector('#admin-panel');
 const raffleFormCard = document.querySelector('#raffle-form-card');
+const raffleSellerFilter = document.querySelector('#raffle-seller-filter');
+const raffleSellerFilterContainer = document.querySelector('#raffle-seller-filter-container');
 const toast = document.querySelector('#toast');
 
+let currentUser = null;
+let accountFormRole = 'CLIENT';
 let activeRaffle = null;
 let ticketPage = 0;
 let ticketTotalPages = 0;
 let ordersPage = 0;
 let returnToRaffleForm = false;
+let returnToClientForm = false;
 let selectedTickets = new Set();
 let toastTimer;
 
@@ -61,7 +66,9 @@ async function api(path, options = {}) {
 		credentials: 'same-origin',
 		...options,
 		headers: {
-			...(options.body ? { 'Content-Type': 'application/json' } : {}),
+			...(options.body && !(options.body instanceof FormData)
+				? { 'Content-Type': 'application/json' }
+				: {}),
 			...(options.headers || {})
 		}
 	});
@@ -88,6 +95,14 @@ function formatMoney(amount, currency) {
 	}).format(Number(amount));
 }
 
+function formatCommissionMoney(amount, currency) {
+	return new Intl.NumberFormat('es-CO', {
+		style: 'currency',
+		currency: currency || 'COP',
+		maximumFractionDigits: 2
+	}).format(Number(amount));
+}
+
 function formatTicketNumber(number, raffle = activeRaffle) {
 	const rangeEnd = Number(raffle?.ticketEndNumber ?? number);
 	const width = Math.max(2, String(Math.abs(rangeEnd)).length);
@@ -110,11 +125,16 @@ async function loadRaffles() {
 		}
 		raffleGrid.innerHTML = raffles.map((raffle, index) => `
 			<article class="raffle-card">
-				<div class="raffle-card-art"><span class="card-ticket">${String(index + 1).padStart(2, '0')}</span></div>
+				<div class="raffle-card-art${raffle.prizeImageUrl ? ' raffle-card-art-with-image' : ''}">
+					${raffle.prizeImageUrl
+						? `<img class="raffle-prize-image" src="${escapeHtml(raffle.prizeImageUrl)}" alt="Premio de ${escapeHtml(raffle.name)}" loading="lazy">`
+						: `<span class="card-ticket">${String(index + 1).padStart(2, '0')}</span>`}
+				</div>
 				<div class="raffle-card-content">
 					<span class="raffle-status">Ventas activas</span>
 					<h3>${escapeHtml(raffle.name)}</h3>
 					<p class="raffle-card-description">${escapeHtml(raffle.description || 'Elige tus números y participa en este sorteo.')}</p>
+					<p class="raffle-card-description">Organizado por: ${escapeHtml(raffle.ownerFullName || 'Propietario no disponible')}</p>
 					<div class="raffle-card-meta">
 						<div><small>Desde</small><strong>${formatMoney(raffle.ticketPrice, raffle.currency)}</strong></div>
 						<div class="ticket-left"><small>Disponibles</small><strong>${Number(raffle.availableTickets).toLocaleString('es-CO')}</strong></div>
@@ -147,11 +167,15 @@ async function openRaffle(raffleId) {
 function renderRaffleDetail() {
 	detailContent.innerHTML = `
 		<div class="detail-heading">
-			<div><p class="eyebrow eyebrow-dark">PARTICIPA EN EL SORTEO</p><h2>${escapeHtml(activeRaffle.name)}</h2>
+			<div><p class="eyebrow eyebrow-dark">${isSellerUser() ? 'REGISTRA UNA VENTA' : 'PARTICIPA EN EL SORTEO'}</p><h2>${escapeHtml(activeRaffle.name)}</h2>
 			<p>${escapeHtml(activeRaffle.description || 'Selecciona los números que quieras reservar. Los números se confirman al completar tu reserva.')}</p>
+			<p>Organizado por: <strong>${escapeHtml(activeRaffle.ownerFullName || 'Propietario no disponible')}</strong></p>
 			<p class="selection-summary">Rango de números: <strong>${formatTicketNumber(activeRaffle.ticketStartNumber)} – ${formatTicketNumber(activeRaffle.ticketEndNumber)}</strong> · Cierra: <strong>${escapeHtml(formatDate(activeRaffle.salesEndAt))}</strong></p></div>
 			<div class="price-pill">${formatMoney(activeRaffle.ticketPrice, activeRaffle.currency)} <span style="font-size:10px;font-weight:500">/ boleto</span></div>
 		</div>
+		${activeRaffle.prizeImageUrl
+			? `<img class="detail-prize-image" src="${escapeHtml(activeRaffle.prizeImageUrl)}" alt="Premio de ${escapeHtml(activeRaffle.name)}">`
+			: ''}
 		<div class="ticket-area">
 			<div class="ticket-toolbar"><h3>Escoge tus números</h3><span id="available-count"></span></div>
 			<div id="ticket-grid" class="ticket-grid"><div class="loading-card"><span class="spinner"></span> Consultando números…</div></div>
@@ -159,12 +183,12 @@ function renderRaffleDetail() {
 			<p class="selection-summary">Seleccionados: <strong id="selection-count">0</strong> de ${Number(activeRaffle.maxTicketsPerOrder)}</p>
 		</div>
 		<form id="buyer-form" class="buyer-form">
-			<h3>Tus datos para la reserva</h3>
+			<h3>${isSellerUser() ? 'Datos del comprador' : 'Tus datos para la reserva'}</h3>
 			<label class="field">Nombre completo<input name="fullName" required maxlength="160" autocomplete="name" placeholder="Nombre y apellido"></label>
 			<label class="field">Teléfono<input name="phone" type="tel" required maxlength="30" autocomplete="tel" placeholder="+57 300 000 0000"></label>
 			<label class="field field-wide">Correo electrónico <span style="font-weight:400">(opcional)</span><input name="email" type="email" maxlength="254" autocomplete="email" placeholder="tu@correo.com"></label>
 			<p id="reservation-error" class="form-error field-wide" role="alert"></p>
-			<button class="button button-dark field-wide" type="submit">Reservar mis números <span aria-hidden="true">→</span></button>
+			<button class="button button-dark field-wide" type="submit">${isSellerUser() ? 'Registrar venta y reservar' : 'Reservar mis números'} <span aria-hidden="true">→</span></button>
 		</form>`;
 	detailContent.querySelector('#buyer-form').addEventListener('submit', submitReservation);
 }
@@ -254,8 +278,8 @@ async function submitReservation(event) {
 		detailContent.innerHTML = `
 			<div class="reservation-success">
 				<p class="eyebrow eyebrow-dark">RESERVA CREADA</p>
-				<h2>¡Tus números están apartados!</h2>
-				<p>Guarda el código de tu orden. La reserva vence el <strong>${escapeHtml(formatDate(reservation.expiresAt))}</strong>.</p>
+				<h2>${isSellerUser() ? '¡Reserva para el comprador creada!' : '¡Tus números están apartados!'}</h2>
+				<p>Guarda el código de la orden. La reserva vence el <strong>${escapeHtml(formatDate(reservation.expiresAt))}</strong>.</p>
 				<div class="reservation-code"><span>CÓDIGO DE RESERVA</span><strong>${escapeHtml(reservation.orderCode)}</strong></div>
 				<p>Números: <strong>${reservation.ticketNumbers.map(number => escapeHtml(formatTicketNumber(number))).join(', ')}</strong></p>
 				<p>Total: <strong>${formatMoney(reservation.totalAmount, reservation.currency)}</strong></p>
@@ -346,20 +370,82 @@ async function showAdminView() {
 	document.querySelector('#login-error').textContent = '';
 	try {
 		const user = await api('/api/auth/me');
-		if (!user.roles?.includes('ADMIN')) {
-			document.querySelector('#login-error').textContent = 'Esta cuenta no tiene permisos de administrador.';
+		if (!user.roles?.some(role => role === 'ADMIN' || role === 'CLIENT' || role === 'SELLER')) {
+			currentUser = null;
+			document.querySelector('#login-error').textContent = 'Esta cuenta no tiene acceso al panel de gestión.';
 			return;
 		}
+		currentUser = user;
+		document.querySelector('.admin-heading h1').textContent =
+			isSellerUser() ? 'Registra tus ventas.' : 'Gestiona tus sorteos.';
+		document.querySelector('.admin-heading > p:last-child').textContent =
+			isSellerUser()
+				? 'Elige un sorteo y reserva números para tus compradores.'
+				: 'Inicia sesión para administrar tus sorteos y consultar sus ventas.';
 		document.querySelector('#admin-name').textContent = user.fullName;
 		document.querySelector('#admin-name').hidden = false;
 		document.querySelector('#logout-button').hidden = false;
+		document.querySelector('[data-nav="admin"]').textContent = isSellerUser() ? 'Mis ventas' : 'Panel de gestión';
+		document.querySelector('.header-link').innerHTML = `${isSellerUser() ? 'Mis ventas' : 'Acceso'} <span aria-hidden="true">↗</span>`;
+		document.querySelector('#new-client-button').hidden = !isAdminUser();
+		document.querySelector('#new-seller-button').hidden = !isAdminUser();
+		document.querySelector('#commissions-view-button').hidden = !isAdminUser();
+		document.querySelector('#seller-panel').hidden = !isSellerUser();
+		document.querySelector('#raffle-toolbar').hidden = isSellerUser();
+		document.querySelector('#admin-raffle-list').hidden = isSellerUser();
+		document.querySelector('#admin-orders-view').hidden = isSellerUser();
+		document.querySelector('#admin-commissions-view').hidden = true;
+		document.querySelector('#back-to-raffles-button').hidden = isSellerUser();
+		document.querySelector('#orders-view-button').hidden = isSellerUser();
+		document.querySelector('#orders-title').textContent = isSellerUser() ? 'Mis ventas' : 'Reservas y pagos';
+		document.querySelector('#orders-description').textContent = isSellerUser()
+			? 'Consulta las órdenes y los números que has reservado para tus compradores.'
+			: 'Consulta los números, quién los reservó y el estado de cada pago.';
+		document.querySelector('#managed-raffles-title').textContent =
+			isAdminUser() ? 'Todos los sorteos' : 'Mis sorteos';
+		raffleSellerFilterContainer.hidden = isSellerUser();
 		loginPanel.hidden = true;
 		adminPanel.hidden = false;
+		if (isSellerUser()) {
+			document.querySelector('#raffle-toolbar').hidden = true;
+			document.querySelector('#admin-raffle-list').hidden = true;
+			document.querySelector('#admin-orders-view').hidden = false;
+			await loadAdminOrders(0);
+			return;
+		}
+		document.querySelector('#raffle-toolbar').hidden = false;
+		document.querySelector('#admin-raffle-list').hidden = false;
+		document.querySelector('#admin-orders-view').hidden = true;
+		try {
+			await loadSellerOptions();
+		} catch (error) {
+			showToast(`No se pudieron cargar los vendedores: ${error.message}`, true);
+		}
 		await loadAdminRaffles();
 	} catch {
+		currentUser = null;
 		document.querySelector('#admin-name').hidden = true;
 		document.querySelector('#logout-button').hidden = true;
 	}
+}
+
+function isAdminUser() {
+	return currentUser?.roles?.includes('ADMIN') === true;
+}
+
+function isSellerUser() {
+	return currentUser?.roles?.includes('SELLER') === true;
+}
+
+function raffleApiBase() {
+	return isAdminUser() ? '/api/admin/raffles' : '/api/client/raffles';
+}
+
+function ordersApiPath(parameters) {
+	const base = isSellerUser()
+		? '/api/seller/orders'
+		: isAdminUser() ? '/api/admin/orders' : '/api/client/orders';
+	return `${base}?${parameters.toString()}`;
 }
 
 async function handleLogin(event) {
@@ -378,7 +464,7 @@ async function handleLogin(event) {
 		});
 		form.reset();
 		await showAdminView();
-		if (adminPanel.hidden && !error.textContent) error.textContent = 'No se pudo confirmar la sesión de administrador.';
+		if (adminPanel.hidden && !error.textContent) error.textContent = 'No se pudo confirmar la sesión.';
 	} catch (loginError) {
 		error.textContent = loginError.message;
 	} finally {
@@ -389,10 +475,16 @@ async function handleLogin(event) {
 async function handleLogout() {
 	try {
 		await api('/api/auth/logout', { method: 'POST', headers: await csrfHeaders() });
+		currentUser = null;
 		document.querySelector('#admin-name').hidden = true;
 		document.querySelector('#logout-button').hidden = true;
+		document.querySelector('[data-nav="admin"]').textContent = 'Panel de gestión';
+		document.querySelector('.header-link').innerHTML = 'Acceso <span aria-hidden="true">↗</span>';
+		document.querySelector('#seller-panel').hidden = true;
 		loginPanel.hidden = false;
 		adminPanel.hidden = true;
+		document.querySelector('#client-form-card').hidden = true;
+		raffleFormCard.hidden = true;
 		showToast('Sesión cerrada.');
 	} catch (error) {
 		showToast(error.message, true);
@@ -403,16 +495,17 @@ async function loadAdminRaffles() {
 	const list = document.querySelector('#admin-raffle-list');
 	list.innerHTML = '<div class="loading-card"><span class="spinner"></span> Cargando sorteos…</div>';
 	try {
-		const raffles = await api('/api/admin/raffles');
+		const sellerId = raffleSellerFilter.value;
+		const path = sellerId
+			? `${raffleApiBase()}?sellerId=${encodeURIComponent(sellerId)}`
+			: raffleApiBase();
+		const raffles = await api(path);
 		list.innerHTML = raffles.length ? raffles.map(raffle => `
 			<article class="admin-raffle-row">
-				<div><h3>${escapeHtml(raffle.name)}</h3><small>${escapeHtml(raffle.currency)} ${escapeHtml(raffle.ticketPrice)} por número · ${Number(raffle.ticketStartNumber)}–${Number(raffle.ticketEndNumber)}</small></div>
+				<div><h3>${escapeHtml(raffle.name)}</h3><small>Propietario: ${escapeHtml(raffle.ownerFullName || (raffle.createdBy ? `Usuario #${raffle.createdBy}` : 'Sin propietario'))}${raffle.ownerEmail ? ` · ${escapeHtml(raffle.ownerEmail)}` : ''}</small><br><small>${escapeHtml(raffle.currency)} ${escapeHtml(raffle.ticketPrice)} por número · ${Number(raffle.ticketStartNumber)}–${Number(raffle.ticketEndNumber)}</small></div>
 				<div><span class="status-badge status-${escapeHtml(raffle.status)}">${escapeHtml(statusNames[raffle.status] || raffle.status)}</span></div>
 				<div><small>${escapeHtml(raffle.salesEndAt ? `Cierra ${formatDate(raffle.salesEndAt)}` : 'Sin fecha de cierre')}</small></div>
-				<div class="row-actions">
-					<button type="button" data-edit="${Number(raffle.id)}">Editar</button>
-					${raffle.status !== 'COMPLETED' && raffle.status !== 'CANCELLED' ? `<button class="danger" type="button" data-cancel="${Number(raffle.id)}">Cancelar</button>` : ''}
-				</div>
+				<div class="row-actions">${renderRaffleActions(raffle)}</div>
 			</article>`).join('') : '<div class="empty-state">Aún no has creado sorteos. Crea el primero para publicarlo.</div>';
 		list.querySelectorAll('[data-edit]').forEach(button => {
 			button.addEventListener('click', () => editRaffle(Number(button.dataset.edit)));
@@ -420,23 +513,113 @@ async function loadAdminRaffles() {
 		list.querySelectorAll('[data-cancel]').forEach(button => {
 			button.addEventListener('click', () => cancelRaffle(Number(button.dataset.cancel)));
 		});
+		list.querySelectorAll('[data-status]').forEach(button => {
+			button.addEventListener('click', () => changeRaffleStatus(
+				Number(button.dataset.status), button.dataset.nextStatus));
+		});
 	} catch (error) {
-		list.innerHTML = `<div class="empty-state">No pudimos cargar los sorteos: ${escapeHtml(error.message)}</div>`;
+		list.innerHTML = `<div class="empty-state">No pudimos cargar tus sorteos: ${escapeHtml(error.message)}</div>`;
 	}
 }
 
+async function loadSellerOptions() {
+	const selectedSellerId = raffleSellerFilter.value;
+	const sellersPath = isAdminUser() ? '/api/admin/sellers' : '/api/client/sellers';
+	const sellers = await api(sellersPath);
+	raffleSellerFilter.innerHTML = '<option value="">Todos los vendedores</option>' + sellers
+		.map(seller => `<option value="${Number(seller.id)}">${escapeHtml(seller.fullName)}</option>`)
+		.join('');
+	if (sellers.some(seller => String(seller.id) === selectedSellerId)) {
+		raffleSellerFilter.value = selectedSellerId;
+	}
+}
+
+function renderRaffleActions(raffle) {
+	const actions = [];
+	if (isAdminUser() || raffle.status === 'DRAFT') {
+		actions.push(`<button type="button" data-edit="${Number(raffle.id)}">Editar</button>`);
+	}
+	if (isAdminUser()) {
+		if (raffle.status !== 'COMPLETED' && raffle.status !== 'CANCELLED') {
+			actions.push(`<button class="danger" type="button" data-cancel="${Number(raffle.id)}">Cancelar</button>`);
+		}
+		return actions.join('');
+	}
+
+	const nextStatus = {
+		DRAFT: ['ACTIVE', 'Activar'],
+		ACTIVE: ['PAUSED', 'Pausar'],
+		PAUSED: ['ACTIVE', 'Reanudar']
+	}[raffle.status];
+	if (nextStatus) {
+		actions.push(`<button type="button" data-status="${Number(raffle.id)}" data-next-status="${nextStatus[0]}">${nextStatus[1]}</button>`);
+		actions.push(`<button class="danger" type="button" data-cancel="${Number(raffle.id)}">Cancelar</button>`);
+	}
+	return actions.join('');
+}
+
 async function showAdminOrders() {
-	if (!raffleFormCard.hidden
+	const clientFormCard = document.querySelector('#client-form-card');
+	if ((!raffleFormCard.hidden || !clientFormCard.hidden)
 			&& !window.confirm('El formulario del sorteo está abierto. ¿Quieres continuar y ocultarlo?')) {
 		return;
 	}
 	returnToRaffleForm = !raffleFormCard.hidden;
+	returnToClientForm = !clientFormCard.hidden;
 	raffleFormCard.hidden = true;
+	clientFormCard.hidden = true;
 	document.querySelector('#raffle-toolbar').hidden = true;
 	document.querySelector('#admin-raffle-list').hidden = true;
 	document.querySelector('#admin-orders-view').hidden = false;
+	document.querySelector('#admin-commissions-view').hidden = true;
 	ordersPage = 0;
 	await loadAdminOrders();
+}
+
+async function showAdminCommissions() {
+	const clientFormCard = document.querySelector('#client-form-card');
+	if ((!raffleFormCard.hidden || !clientFormCard.hidden)
+			&& !window.confirm('Hay un formulario abierto. ¿Quieres continuar y ocultarlo?')) {
+		return;
+	}
+	returnToRaffleForm = !raffleFormCard.hidden;
+	returnToClientForm = !clientFormCard.hidden;
+	raffleFormCard.hidden = true;
+	clientFormCard.hidden = true;
+	document.querySelector('#raffle-toolbar').hidden = true;
+	document.querySelector('#admin-raffle-list').hidden = true;
+	document.querySelector('#admin-orders-view').hidden = true;
+	document.querySelector('#admin-commissions-view').hidden = false;
+	await loadAdminCommissions();
+}
+
+async function loadAdminCommissions() {
+	const tableWrap = document.querySelector('#commissions-table-wrap');
+	const summary = document.querySelector('#commissions-summary');
+	tableWrap.innerHTML = '<div class="loading-card"><span class="spinner"></span> Calculando comisiones…</div>';
+	summary.textContent = '';
+	try {
+		const commissions = await api('/api/admin/commissions');
+		if (!commissions.length) {
+			summary.textContent = 'No hay órdenes de vendedor pagadas para calcular comisiones.';
+			tableWrap.innerHTML = '';
+			return;
+		}
+		summary.textContent = `${commissions.length} resumen${commissions.length === 1 ? '' : 'es'} por vendedor y moneda`;
+		tableWrap.innerHTML = `
+			<table class="orders-table commission-table">
+				<thead><tr><th>Vendedor</th><th>Órdenes pagadas</th><th>Ventas pagadas</th><th>Comisión calculada</th></tr></thead>
+				<tbody>${commissions.map(item => `<tr>
+					<td><strong>${escapeHtml(item.sellerName)}</strong></td>
+					<td>${Number(item.paidOrders).toLocaleString('es-CO')}</td>
+					<td><strong>${formatCommissionMoney(item.paidSales, item.currency)}</strong></td>
+					<td><strong>${formatCommissionMoney(item.commissionAmount, item.currency)}</strong></td>
+				</tr>`).join('')}</tbody>
+			</table>`;
+	} catch (error) {
+		tableWrap.innerHTML = `<div class="empty-state">No se pudieron calcular las comisiones: ${escapeHtml(error.message)}</div>`;
+		summary.textContent = '';
+	}
 }
 
 async function loadAdminOrders(page = ordersPage) {
@@ -447,7 +630,7 @@ async function loadAdminOrders(page = ordersPage) {
 	if (status) parameters.set('status', status);
 	tableWrap.innerHTML = '<div class="loading-card"><span class="spinner"></span> Cargando reservas…</div>';
 	try {
-		const result = await api(`/api/admin/orders?${parameters.toString()}`);
+		const result = await api(ordersApiPath(parameters));
 		document.querySelector('#orders-summary').textContent =
 			`${Number(result.totalElements).toLocaleString('es-CO')} órdenes encontradas`;
 		if (!result.content.length) {
@@ -497,10 +680,13 @@ async function loadAdminOrders(page = ordersPage) {
 
 function showAdminRaffles() {
 	document.querySelector('#admin-orders-view').hidden = true;
+	document.querySelector('#admin-commissions-view').hidden = true;
 	document.querySelector('#raffle-toolbar').hidden = false;
 	document.querySelector('#admin-raffle-list').hidden = false;
 	if (returnToRaffleForm) raffleFormCard.hidden = false;
+	if (returnToClientForm) document.querySelector('#client-form-card').hidden = false;
 	returnToRaffleForm = false;
+	returnToClientForm = false;
 }
 
 function toLocalDateTime(value) {
@@ -515,6 +701,7 @@ function toOffsetDateTime(value) {
 
 function showRaffleForm(raffle = null) {
 	const form = document.querySelector('#raffle-form');
+	document.querySelector('#client-form-card').hidden = true;
 	form.reset();
 	form.elements.id.value = raffle?.id || '';
 	form.elements.name.value = raffle?.name || '';
@@ -526,7 +713,9 @@ function showRaffleForm(raffle = null) {
 	form.elements.maxTicketsPerOrder.value = raffle?.maxTicketsPerOrder ?? 5;
 	form.elements.reservationMinutes.value = raffle?.reservationMinutes ?? 15;
 	form.elements.sellerCommissionPercent.value = raffle?.sellerCommissionPercent ?? 0;
-	form.elements.status.value = raffle?.status || 'DRAFT';
+	form.elements.prizeImageUrl.value = raffle?.prizeImageUrl || '';
+	form.elements.status.value = isAdminUser() ? (raffle?.status || 'DRAFT') : 'DRAFT';
+	document.querySelector('#raffle-status-field').hidden = !isAdminUser();
 	form.elements.salesStartAt.value = toLocalDateTime(raffle?.salesStartAt);
 	form.elements.salesEndAt.value = toLocalDateTime(raffle?.salesEndAt);
 	form.elements.drawAt.value = toLocalDateTime(raffle?.drawAt);
@@ -538,7 +727,7 @@ function showRaffleForm(raffle = null) {
 
 async function editRaffle(raffleId) {
 	try {
-		showRaffleForm(await api(`/api/admin/raffles/${raffleId}`));
+		showRaffleForm(await api(`${raffleApiBase()}/${raffleId}`));
 	} catch (error) {
 		showToast(error.message, true);
 	}
@@ -564,16 +753,28 @@ async function saveRaffle(event) {
 		salesStartAt: toOffsetDateTime(values.get('salesStartAt')),
 		salesEndAt: toOffsetDateTime(values.get('salesEndAt')),
 		drawAt: toOffsetDateTime(values.get('drawAt')),
-		status: values.get('status')
+		status: values.get('status'),
+		prizeImageUrl: String(values.get('prizeImageUrl')).trim() || null
 	};
 	const submitButton = form.querySelector('button[type="submit"]');
 	submitButton.disabled = true;
 	try {
-		await api(raffleId ? `/api/admin/raffles/${raffleId}` : '/api/admin/raffles', {
+		const savedRaffle = await api(raffleId ? `${raffleApiBase()}/${raffleId}` : raffleApiBase(), {
 			method: raffleId ? 'PUT' : 'POST',
 			headers: await csrfHeaders(),
 			body: JSON.stringify(payload)
 		});
+		form.elements.id.value = savedRaffle.id;
+		const imageFile = values.get('prizeImageFile');
+		if (imageFile instanceof File && imageFile.size > 0) {
+			const imageForm = new FormData();
+			imageForm.append('image', imageFile);
+			await api(`${raffleApiBase()}/${savedRaffle.id}/image`, {
+				method: 'POST',
+				headers: await csrfHeaders(),
+				body: imageForm
+			});
+		}
 		raffleFormCard.hidden = true;
 		await loadAdminRaffles();
 		await loadRaffles();
@@ -588,12 +789,98 @@ async function saveRaffle(event) {
 async function cancelRaffle(raffleId) {
 	if (!window.confirm('¿Quieres cancelar este sorteo? Dejará de mostrarse al público.')) return;
 	try {
-		await api(`/api/admin/raffles/${raffleId}`, { method: 'DELETE', headers: await csrfHeaders() });
+		if (isAdminUser()) {
+			await api(`${raffleApiBase()}/${raffleId}`, { method: 'DELETE', headers: await csrfHeaders() });
+		} else {
+			await api(`${raffleApiBase()}/${raffleId}/status`, {
+				method: 'PATCH',
+				headers: await csrfHeaders(),
+				body: JSON.stringify({ status: 'CANCELLED' })
+			});
+		}
 		await loadAdminRaffles();
 		await loadRaffles();
 		showToast('Sorteo cancelado.');
 	} catch (error) {
 		showToast(error.message, true);
+	}
+}
+
+async function changeRaffleStatus(raffleId, status) {
+	const label = status === 'ACTIVE' ? 'activar' : 'pausar';
+	if (!window.confirm(`¿Quieres ${label} este sorteo?`)) return;
+	try {
+		await api(`${raffleApiBase()}/${raffleId}/status`, {
+			method: 'PATCH',
+			headers: await csrfHeaders(),
+			body: JSON.stringify({ status })
+		});
+		await loadAdminRaffles();
+		await loadRaffles();
+		showToast(status === 'ACTIVE' ? 'Sorteo activado.' : 'Sorteo pausado.');
+	} catch (error) {
+		showToast(error.message, true);
+	}
+}
+
+function showClientForm() {
+	showAccountForm('CLIENT');
+}
+
+function showSellerForm() {
+	showAccountForm('SELLER');
+}
+
+function showAccountForm(role) {
+	accountFormRole = role;
+	const form = document.querySelector('#client-form');
+	form.reset();
+	document.querySelector('#client-form-error').textContent = '';
+	const isClient = role === 'CLIENT';
+	document.querySelector('#account-form-eyebrow').textContent =
+		isClient ? 'ACCESO A TURIFA' : 'EQUIPO DE VENTAS';
+	document.querySelector('#account-form-title').textContent =
+		isClient ? 'Crear cuenta cliente' : 'Crear cuenta vendedor';
+	form.querySelector('input[name="password"] + small').textContent =
+		`Usa entre 12 y 72 caracteres. Compártela con el ${isClient ? 'cliente' : 'vendedor'} por un canal seguro.`;
+	document.querySelector('#client-form-card').hidden = false;
+	raffleFormCard.hidden = true;
+	document.querySelector('#client-form-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+async function createAccount(event) {
+	event.preventDefault();
+	const form = event.currentTarget;
+	const error = document.querySelector('#client-form-error');
+	error.textContent = '';
+	const submitButton = form.querySelector('button[type="submit"]');
+	submitButton.disabled = true;
+	const isClient = accountFormRole === 'CLIENT';
+	try {
+		const values = new FormData(form);
+		const created = await api(isClient ? '/api/admin/clients' : '/api/admin/sellers', {
+			method: 'POST',
+			headers: await csrfHeaders(),
+			body: JSON.stringify({
+				fullName: values.get('fullName'),
+				email: values.get('email'),
+				phone: values.get('phone') || null,
+				password: values.get('password')
+			})
+		});
+		form.reset();
+		document.querySelector('#client-form-card').hidden = true;
+		if (!isClient) {
+			const option = document.createElement('option');
+			option.value = String(created.id);
+			option.textContent = created.fullName;
+			raffleSellerFilter.add(option);
+		}
+		showToast(`Cuenta ${isClient ? 'cliente' : 'vendedor'} creada. Comparte las credenciales por un canal seguro.`);
+	} catch (requestError) {
+		error.textContent = requestError.message;
+	} finally {
+		submitButton.disabled = false;
 	}
 }
 
@@ -604,6 +891,10 @@ function showView() {
 	document.querySelectorAll('[data-nav]').forEach(link => {
 		link.classList.toggle('active', link.dataset.nav === (isAdmin ? 'admin' : 'home'));
 	});
+	if (!isAdmin && !currentUser) {
+		document.querySelector('[data-nav="admin"]').textContent = 'Panel de gestión';
+		document.querySelector('.header-link').innerHTML = 'Acceso <span aria-hidden="true">↗</span>';
+	}
 	if (isAdmin) showAdminView();
 }
 
@@ -611,10 +902,23 @@ document.querySelector('#login-form').addEventListener('submit', handleLogin);
 document.querySelector('#logout-button').addEventListener('click', handleLogout);
 document.querySelector('#raffle-form').addEventListener('submit', saveRaffle);
 document.querySelector('#orders-view-button').addEventListener('click', showAdminOrders);
+document.querySelector('#commissions-view-button').addEventListener('click', showAdminCommissions);
+document.querySelector('#commissions-refresh-button').addEventListener('click', loadAdminCommissions);
+document.querySelector('#back-from-commissions-button').addEventListener('click', showAdminRaffles);
 document.querySelector('#orders-status-filter').addEventListener('change', () => loadAdminOrders(0));
+raffleSellerFilter.addEventListener('change', () => loadAdminRaffles());
 document.querySelector('#orders-refresh-button').addEventListener('click', () => loadAdminOrders());
 document.querySelector('#back-to-raffles-button').addEventListener('click', showAdminRaffles);
 document.querySelector('#new-raffle-button').addEventListener('click', () => showRaffleForm());
+document.querySelector('#new-client-button').addEventListener('click', showClientForm);
+document.querySelector('#new-seller-button').addEventListener('click', showSellerForm);
+document.querySelector('#client-form').addEventListener('submit', createAccount);
+document.querySelector('#discard-client-button').addEventListener('click', () => {
+	document.querySelector('#client-form-card').hidden = true;
+});
+document.querySelector('#cancel-client-button').addEventListener('click', () => {
+	document.querySelector('#client-form-card').hidden = true;
+});
 document.querySelector('#discard-raffle-button').addEventListener('click', () => { raffleFormCard.hidden = true; });
 document.querySelector('#cancel-edit-button').addEventListener('click', () => { raffleFormCard.hidden = true; });
 document.querySelector('#back-to-raffles').addEventListener('click', () => {

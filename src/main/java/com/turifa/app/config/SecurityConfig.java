@@ -7,7 +7,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -51,10 +50,16 @@ public class SecurityConfig {
 			SecurityContextRepository securityContextRepository) throws Exception {
 		return http
 				.authorizeHttpRequests(authorize -> authorize
-						.requestMatchers("/", "/index.html", "/styles.css", "/app.js", "/favicon.ico")
+						.requestMatchers(
+								"/", "/index.html", "/styles.css", "/app.js",
+								"/images/**", "/raffle-images/**", "/favicon.ico")
 						.permitAll()
 						.requestMatchers("/api/admin/**")
 						.hasRole("ADMIN")
+						.requestMatchers("/api/client/**")
+						.hasRole("CLIENT")
+						.requestMatchers("/api/seller/**")
+						.hasRole("SELLER")
 						.requestMatchers(HttpMethod.GET, "/api/csrf", "/api/raffles", "/api/raffles/**")
 						.permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/raffles/*/reservations")
@@ -87,8 +92,8 @@ public class SecurityConfig {
 				.logout(logout -> logout
 						.logoutUrl("/api/auth/logout")
 						.logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)))
-				.formLogin(AbstractHttpConfigurer::disable)
-				.httpBasic(AbstractHttpConfigurer::disable)
+				.formLogin(formLogin -> formLogin.disable())
+				.httpBasic(httpBasic -> httpBasic.disable())
 				.build();
 	}
 }

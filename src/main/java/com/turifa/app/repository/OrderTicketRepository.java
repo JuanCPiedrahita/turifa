@@ -28,4 +28,12 @@ public interface OrderTicketRepository extends JpaRepository<OrderTicket, Long> 
 			  and ot.isCurrent = true
 			""")
 	List<OrderTicket> findCurrentByOrderId(@Param("orderId") Long orderId);
+
+	@Query("""
+			select ot.ticket.ticketNumber from OrderTicket ot
+			where ot.order.id = :orderId
+			  and ot.isCurrent = true
+			order by ot.ticket.ticketNumber
+			""")
+	List<Integer> findCurrentTicketNumbersByOrderId(@Param("orderId") Long orderId);
 }

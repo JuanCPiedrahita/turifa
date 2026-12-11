@@ -49,6 +49,7 @@ public class WompiWebhookService {
 	private final PaymentRepository paymentRepository;
 	private final OrderRepository orderRepository;
 	private final OrderTicketRepository orderTicketRepository;
+	private final PurchaseReceiptNotificationService receiptNotificationService;
 	private final WompiTransactionClient wompiTransactionClient;
 	private final ObjectMapper objectMapper;
 	private final Clock clock;
@@ -60,6 +61,7 @@ public class WompiWebhookService {
 			PaymentRepository paymentRepository,
 			OrderRepository orderRepository,
 			OrderTicketRepository orderTicketRepository,
+			PurchaseReceiptNotificationService receiptNotificationService,
 			WompiTransactionClient wompiTransactionClient,
 			ObjectMapper objectMapper,
 			Clock clock,
@@ -69,6 +71,7 @@ public class WompiWebhookService {
 		this.paymentRepository = paymentRepository;
 		this.orderRepository = orderRepository;
 		this.orderTicketRepository = orderTicketRepository;
+		this.receiptNotificationService = receiptNotificationService;
 		this.wompiTransactionClient = wompiTransactionClient;
 		this.objectMapper = objectMapper;
 		this.clock = clock;
@@ -332,6 +335,7 @@ public class WompiWebhookService {
 		order.setStatus(OrderStatus.PAID);
 		order.setPaidAt(now);
 		order.setUpdatedAt(now);
+		receiptNotificationService.enqueueForPaidOrder(order);
 		markProcessed(paymentEvent);
 	}
 

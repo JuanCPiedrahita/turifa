@@ -5,7 +5,6 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -59,6 +58,24 @@ public class TicketReservationService {
 
 	@Transactional
 	public ReservationResponse reserve(Long raffleId, CreateReservationRequest request) {
+		return reserve(raffleId, request, null);
+	}
+
+	@Transactional
+	public ReservationResponse reserveForSeller(
+			Long raffleId,
+			CreateReservationRequest request,
+			Long sellerUserId) {
+		if (sellerUserId == null) {
+			throw new IllegalArgumentException("La identidad del vendedor es obligatoria.");
+		}
+		return reserve(raffleId, request, sellerUserId);
+	}
+
+	private ReservationResponse reserve(
+			Long raffleId,
+			CreateReservationRequest request,
+			Long sellerUserId) {
 		List<Integer> requestedNumbers = request.ticketNumbers();
 		if (new HashSet<>(requestedNumbers).size() != requestedNumbers.size()) {
 			throw new BadRequestException("No se permiten números de boleto repetidos.");
@@ -92,7 +109,8 @@ public class TicketReservationService {
 		order.setRaffle(raffle);
 		order.setBuyer(buyer);
 		order.setOrderCode(UUID.randomUUID().toString().replace("-", ""));
-		order.setSalesChannel(SalesChannel.DIRECT);
+		order.setSalesChannel(sellerUserId == null ? SalesChannel.DIRECT : SalesChannel.SELLER);
+		order.setSellerUserId(sellerUserId);
 		order.setStatus(OrderStatus.RESERVED);
 		order.setSubtotal(totalAmount);
 		order.setTotalAmount(totalAmount);
@@ -118,7 +136,7 @@ public class TicketReservationService {
 		return new ReservationResponse(
 				savedOrder.getOrderCode(),
 				savedOrder.getStatus().name(),
-				tickets.stream().map(Ticket::getTicketNumber).toList(),
+				tickets.stream().map(ticket -> ticket.getTicketNumber()).toList(),
 				totalAmount,
 				raffle.getCurrency(),
 				expiresAt);

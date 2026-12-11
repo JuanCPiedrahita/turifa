@@ -8,7 +8,6 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
-import com.turifa.app.model.Role;
 import com.turifa.app.model.User;
 
 public final class AuthenticatedUser implements UserDetails, CredentialsContainer {
@@ -28,7 +27,7 @@ public final class AuthenticatedUser implements UserDetails, CredentialsContaine
 		this.passwordHash = user.getPasswordHash();
 		this.status = user.getStatus();
 		this.roleCodes = user.getRoles().stream()
-				.map(Role::getRoleCode)
+				.map(role -> role.getRoleCode())
 				.sorted()
 				.toList();
 		this.authorities = roleCodes.stream()

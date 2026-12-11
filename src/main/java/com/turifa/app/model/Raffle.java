@@ -71,6 +71,9 @@ public class Raffle {
 	@Column(name = "created_by")
 	private Long createdBy;
 
+	@Column(name = "prize_image_url", length = 2048)
+	private String prizeImageUrl;
+
 	@Column(name = "created_at", nullable = false)
 	private OffsetDateTime createdAt;
 
@@ -209,6 +212,14 @@ public class Raffle {
 
 	public void setCreatedBy(Long createdBy) {
 		this.createdBy = createdBy;
+	}
+
+	public String getPrizeImageUrl() {
+		return prizeImageUrl;
+	}
+
+	public void setPrizeImageUrl(String prizeImageUrl) {
+		this.prizeImageUrl = prizeImageUrl;
 	}
 
 	public OffsetDateTime getCreatedAt() {

@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.turifa.app.dto.AdminOrderResponse;
 import com.turifa.app.enums.OrderStatus;
+import com.turifa.app.enums.SalesChannel;
 import com.turifa.app.exception.BadRequestException;
 import com.turifa.app.model.Order;
 import com.turifa.app.model.OrderTicket;
@@ -41,19 +42,52 @@ public class AdminOrderService {
 
 	@Transactional(readOnly = true)
 	public Page<AdminOrderResponse> listOrders(OrderStatus status, int page, int size) {
+		return listOrders(status, page, size, null, null);
+	}
+
+	@Transactional(readOnly = true)
+	public Page<AdminOrderResponse> listOrdersForOwner(Long ownerId, OrderStatus status, int page, int size) {
+		return listOrders(status, page, size, ownerId, null);
+	}
+
+	@Transactional(readOnly = true)
+	public Page<AdminOrderResponse> listOrdersForSeller(Long sellerUserId, OrderStatus status, int page, int size) {
+		return listOrders(status, page, size, null, sellerUserId);
+	}
+
+	private Page<AdminOrderResponse> listOrders(
+			OrderStatus status,
+			int page,
+			int size,
+			Long ownerId,
+			Long sellerUserId) {
 		if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
 			throw new BadRequestException("La página debe ser positiva y el tamaño debe estar entre 1 y 100.");
 		}
 
 		PageRequest pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
-		Page<Order> orders = status == null
-				? orderRepository.findAllByOrderByCreatedAtDesc(pageable)
-				: orderRepository.findAllByStatusOrderByCreatedAtDesc(status, pageable);
+		Page<Order> orders;
+		if (sellerUserId != null) {
+			orders = status == null
+					? orderRepository.findAllBySellerUserIdAndSalesChannelOrderByCreatedAtDesc(
+							sellerUserId, SalesChannel.SELLER, pageable)
+					: orderRepository.findAllBySellerUserIdAndSalesChannelAndStatusOrderByCreatedAtDesc(
+							sellerUserId, SalesChannel.SELLER, status, pageable);
+		} else if (ownerId == null) {
+			orders = status == null
+					? orderRepository.findAllByOrderByCreatedAtDesc(pageable)
+					: orderRepository.findAllByStatusOrderByCreatedAtDesc(status, pageable);
+		} else {
+			orders = status == null
+					? orderRepository.findAllByRaffle_CreatedByOrderByCreatedAtDesc(ownerId, pageable)
+					: orderRepository.findAllByRaffle_CreatedByAndStatusOrderByCreatedAtDesc(
+							ownerId, status, pageable);
+		}
 		if (orders.isEmpty()) {
 			return orders.map(this::toResponse);
 		}
 
-		List<Long> orderIds = orders.getContent().stream().map(Order::getId).toList();
+		List<Long> orderIds = orders.getContent().stream().map(order -> order.getId()).toList();
 		Map<Long, List<Integer>> ticketNumbersByOrder = new HashMap<>();
 		for (OrderTicket assignment : orderTicketRepository.findByOrderIdIn(orderIds)) {
 			ticketNumbersByOrder.computeIfAbsent(assignment.getOrder().getId(), ignored -> new ArrayList<>())

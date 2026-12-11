@@ -52,4 +52,9 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
 			Pageable pageable);
 
 	long countByRaffle_IdAndStatus(Long raffleId, TicketStatus status);
+
+	long countByRaffle_IdAndStatusAndTicketNumberLessThan(
+			Long raffleId,
+			TicketStatus status,
+			Integer ticketNumber);
 }

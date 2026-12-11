@@ -2,6 +2,7 @@ package com.turifa.app.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -26,6 +27,7 @@ import com.turifa.app.dto.CreateReservationRequest;
 import com.turifa.app.dto.ReservationResponse;
 import com.turifa.app.enums.RaffleStatus;
 import com.turifa.app.enums.OrderStatus;
+import com.turifa.app.enums.SalesChannel;
 import com.turifa.app.enums.TicketStatus;
 import com.turifa.app.exception.BadRequestException;
 import com.turifa.app.exception.ReservationConflictException;
@@ -100,7 +102,26 @@ class TicketReservationServiceTest {
 		assertEquals(TicketStatus.RESERVED, first.getStatus());
 		assertEquals(TicketStatus.RESERVED, second.getStatus());
 		assertEquals(20L, savedOrder.get().getId());
+		assertEquals(SalesChannel.DIRECT, savedOrder.get().getSalesChannel());
+		assertNull(savedOrder.get().getSellerUserId());
 		verify(orderTicketRepository).saveAll(anyList());
+	}
+
+	@Test
+	void reservesTicketsForTheAuthenticatedSeller() {
+		Ticket ticket = ticket(10L, 7, TicketStatus.AVAILABLE);
+		when(raffleRepository.findByIdForUpdate(4L)).thenReturn(Optional.of(raffle));
+		when(ticketRepository.lockByRaffleIdAndNumbers(4L, List.of(7))).thenReturn(List.of(ticket));
+		when(buyerRepository.save(any(Buyer.class))).thenAnswer(invocation -> invocation.getArgument(0));
+		when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+		service.reserveForSeller(4L, request(List.of(7)), 42L);
+
+		org.mockito.ArgumentCaptor<Order> orderCaptor =
+				org.mockito.ArgumentCaptor.forClass(Order.class);
+		verify(orderRepository).save(orderCaptor.capture());
+		assertEquals(SalesChannel.SELLER, orderCaptor.getValue().getSalesChannel());
+		assertEquals(42L, orderCaptor.getValue().getSellerUserId());
 	}
 
 	@Test

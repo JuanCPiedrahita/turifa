@@ -113,7 +113,7 @@ public class WompiCheckoutService {
 		Optional<Payment> payment = paymentRepository.findFirstByOrder_IdOrderByCreatedAtDesc(order.getId());
 		return new PaymentStatusResponse(
 				order.getStatus().name(),
-				payment.map(Payment::getStatus).orElse(null),
+				payment.map(value -> value.getStatus()).orElse(null),
 				order.getReservationExpiresAt());
 	}
 

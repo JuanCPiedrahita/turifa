@@ -28,5 +28,6 @@ public record RaffleAdminRequest(
 		OffsetDateTime salesStartAt,
 		OffsetDateTime salesEndAt,
 		OffsetDateTime drawAt,
-		@NotNull RaffleStatus status) {
+		@NotNull RaffleStatus status,
+		@Size(max = 2048) String prizeImageUrl) {
 }

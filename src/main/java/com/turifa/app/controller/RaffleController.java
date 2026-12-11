@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -16,6 +17,7 @@ import com.turifa.app.dto.AvailableTicketsResponse;
 import com.turifa.app.dto.CreateReservationRequest;
 import com.turifa.app.dto.RaffleResponse;
 import com.turifa.app.dto.ReservationResponse;
+import com.turifa.app.security.AuthenticatedUser;
 import com.turifa.app.service.RaffleService;
 import com.turifa.app.service.TicketReservationService;
 
@@ -49,14 +51,23 @@ public class RaffleController {
 	public AvailableTicketsResponse listAvailableTickets(
 			@PathVariable Long raffleId,
 			@RequestParam(defaultValue = "0") int page,
-			@RequestParam(defaultValue = "50") int size) {
+			@RequestParam(defaultValue = "50") int size,
+			@RequestParam(required = false) Integer ticketNumber) {
+		if (ticketNumber != null) {
+			return raffleService.findAvailableTicketPage(raffleId, ticketNumber, size);
+		}
 		return raffleService.listAvailableTickets(raffleId, page, size);
 	}
 
 	@PostMapping("/{raffleId}/reservations")
 	public ResponseEntity<ReservationResponse> reserveTickets(
 			@PathVariable Long raffleId,
-			@Valid @RequestBody CreateReservationRequest request) {
+			@Valid @RequestBody CreateReservationRequest request,
+			@AuthenticationPrincipal AuthenticatedUser user) {
+		if (user != null && user.getRoleCodes().contains("SELLER")) {
+			return ResponseEntity.status(HttpStatus.CREATED)
+					.body(ticketReservationService.reserveForSeller(raffleId, request, user.getId()));
+		}
 		return ResponseEntity.status(HttpStatus.CREATED)
 				.body(ticketReservationService.reserve(raffleId, request));
 	}

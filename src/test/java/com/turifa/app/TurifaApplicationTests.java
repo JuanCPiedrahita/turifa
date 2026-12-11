@@ -1,6 +1,7 @@
 package com.turifa.app;
 
 import org.junit.jupiter.api.Test;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -47,7 +48,8 @@ import com.turifa.app.repository.OrderTicketRepository;
 import com.turifa.app.repository.PaymentEventRepository;
 import com.turifa.app.repository.PaymentRepository;
 import com.turifa.app.repository.RaffleRepository;
-import org.junit.jupiter.api.Test;
+import com.turifa.app.repository.RoleRepository;
+import com.turifa.app.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -59,11 +61,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.turifa.app.dto.RaffleAdminRequest;
 import com.turifa.app.dto.RaffleAdminResponse;
+import com.turifa.app.dto.ReservationResponse;
 import com.turifa.app.enums.RaffleStatus;
 import com.turifa.app.enums.OrderStatus;
 import com.turifa.app.enums.SalesChannel;
 import com.turifa.app.enums.TicketStatus;
 import com.turifa.app.service.AdminRaffleService;
+import com.turifa.app.service.PurchaseReceiptNotificationService;
 import com.turifa.app.service.WompiTransactionClient;
 import com.turifa.app.service.WompiTransactionSnapshot;
 import com.turifa.app.service.WompiWebhookService;
@@ -87,6 +91,12 @@ class TurifaApplicationTests {
 	private RaffleRepository raffleRepository;
 
 	@Autowired
+	private UserRepository userRepository;
+
+	@Autowired
+	private RoleRepository roleRepository;
+
+	@Autowired
 	private OrderRepository orderRepository;
 
 	@Autowired
@@ -97,6 +107,9 @@ class TurifaApplicationTests {
 
 	@Autowired
 	private PaymentEventRepository paymentEventRepository;
+
+	@Autowired
+	private PurchaseReceiptNotificationService receiptNotificationService;
 
 	@Autowired
 	private ObjectMapper objectMapper;
@@ -122,6 +135,9 @@ class TurifaApplicationTests {
 		mockMvc.perform(get("/index.html"))
 				.andExpect(status().isOk())
 				.andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML));
+		mockMvc.perform(get("/images/premio-mayor-byd-yuan-plus.jpg"))
+				.andExpect(status().isOk())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.IMAGE_JPEG));
 	}
 
 	@Test
@@ -139,6 +155,322 @@ class TurifaApplicationTests {
 		assertEquals(2, tickets.getTotalElements());
 		assertEquals(java.util.List.of(2000, 2001),
 				tickets.getContent().stream().map(ticket -> ticket.getTicketNumber()).toList());
+	}
+
+	@Test
+	@Transactional
+	void adminCanFilterRafflesBySellerWithRegisteredSales() throws Exception {
+		Role sellerRole = roleRepository.findByRoleCode("SELLER")
+				.orElseGet(() -> {
+					Role role = new Role();
+					role.setRoleCode("SELLER");
+					role.setDescription("Vendedor de boletas.");
+					return roleRepository.saveAndFlush(role);
+				});
+		User seller = new User();
+		seller.setFullName("Vendedor filtro");
+		seller.setEmail("seller-" + UUID.randomUUID() + "@example.test");
+		seller.setPasswordHash("test-password-hash");
+		seller.setStatus("ACTIVE");
+		seller.setRoles(java.util.Set.of(sellerRole));
+		seller = userRepository.saveAndFlush(seller);
+
+		RaffleAdminResponse firstRaffle = adminRaffleService.createRaffle(request(6100, 6101), null);
+		RaffleAdminResponse secondRaffle = adminRaffleService.createRaffle(request(6200, 6201), null);
+		adminRaffleService.createRaffle(request(6300, 6301), null);
+		recordSellerOrder(firstRaffle, seller);
+		recordSellerOrder(secondRaffle, seller);
+
+		Role adminRole = new Role();
+		adminRole.setRoleCode("ADMIN");
+		User admin = new User();
+		admin.setEmail("admin-seller-filter@example.test");
+		admin.setFullName("Test Admin");
+		admin.setStatus("ACTIVE");
+		admin.setRoles(java.util.Set.of(adminRole));
+		AuthenticatedUser principal = new AuthenticatedUser(admin);
+
+		mockMvc.perform(get("/api/admin/sellers").with(user(principal)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$[*].id").value(hasItem(seller.getId().intValue())))
+				.andExpect(jsonPath("$[*].fullName").value(hasItem("Vendedor filtro")));
+
+		mockMvc.perform(get("/api/admin/raffles")
+				.param("sellerId", seller.getId().toString())
+				.with(user(principal)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.length()").value(2))
+				.andExpect(jsonPath("$[*].id").value(containsInAnyOrder(
+						firstRaffle.id().intValue(), secondRaffle.id().intValue())));
+	}
+
+	@Test
+	@Transactional
+	void adminCanCreateSellerAccount() throws Exception {
+		Role adminRole = roleRepository.findByRoleCode("ADMIN")
+				.orElseGet(() -> {
+					Role role = new Role();
+					role.setRoleCode("ADMIN");
+					role.setDescription("Administrador del sistema.");
+					return roleRepository.saveAndFlush(role);
+				});
+		User admin = new User();
+		admin.setFullName("Administrador de prueba");
+		admin.setEmail("seller-admin-" + UUID.randomUUID() + "@example.test");
+		admin.setPasswordHash("test-password-hash");
+		admin.setStatus("ACTIVE");
+		admin.setRoles(java.util.Set.of(adminRole));
+		AuthenticatedUser principal = new AuthenticatedUser(admin);
+		String sellerEmail = "new-seller-" + UUID.randomUUID() + "@example.test";
+
+		mockMvc.perform(post("/api/admin/sellers")
+				.with(user(principal))
+				.with(csrf())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{
+						  "fullName": "Vendedor de prueba",
+						  "email": "%s",
+						  "phone": "3001234567",
+						  "password": "secure-password-123"
+						}
+						""".formatted(sellerEmail)))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.fullName").value("Vendedor de prueba"));
+
+		User seller = userRepository.findByEmailIgnoreCase(sellerEmail).orElseThrow();
+		assertEquals("ACTIVE", seller.getStatus());
+		assertEquals("SELLER", seller.getRoles().iterator().next().getRoleCode());
+	}
+
+	@Test
+	@Transactional
+	void adminCommissionSummaryUsesEachRafflesRateAndOnlyPaidSellerOrders() throws Exception {
+		Role sellerRole = roleRepository.findByRoleCode("SELLER")
+				.orElseGet(() -> {
+					Role role = new Role();
+					role.setRoleCode("SELLER");
+					role.setDescription("Vendedor de boletas.");
+					return roleRepository.saveAndFlush(role);
+				});
+		User seller = new User();
+		seller.setFullName("Vendedor comisiones");
+		seller.setEmail("seller-commission-" + UUID.randomUUID() + "@example.test");
+		seller.setPasswordHash("test-password-hash");
+		seller.setStatus("ACTIVE");
+		seller.setRoles(java.util.Set.of(sellerRole));
+		seller = userRepository.saveAndFlush(seller);
+
+		Raffle raffleAtFivePercent = raffleRepository.findById(
+				adminRaffleService.createRaffle(request(6700, 6701), null).id()).orElseThrow();
+		Raffle raffleAtSevenPercent = raffleRepository.findById(
+				adminRaffleService.createRaffle(request(6702, 6703, new BigDecimal("7.00")), null).id())
+				.orElseThrow();
+		recordCommissionOrder(raffleAtFivePercent, seller, SalesChannel.SELLER, OrderStatus.PAID, "100.00");
+		recordCommissionOrder(raffleAtFivePercent, seller, SalesChannel.SELLER, OrderStatus.PAID, "100.00");
+		recordCommissionOrder(raffleAtSevenPercent, seller, SalesChannel.SELLER, OrderStatus.PAID, "100.00");
+		recordCommissionOrder(raffleAtFivePercent, seller, SalesChannel.SELLER, OrderStatus.RESERVED, "100.00");
+		recordCommissionOrder(raffleAtFivePercent, seller, SalesChannel.SELLER, OrderStatus.REFUNDED, "100.00");
+		recordCommissionOrder(raffleAtFivePercent, null, SalesChannel.DIRECT, OrderStatus.PAID, "100.00");
+
+		Role adminRole = roleRepository.findByRoleCode("ADMIN")
+				.orElseGet(() -> {
+					Role role = new Role();
+					role.setRoleCode("ADMIN");
+					role.setDescription("Administrador del sistema.");
+					return roleRepository.saveAndFlush(role);
+				});
+		User admin = new User();
+		admin.setFullName("Administrador comisiones");
+		admin.setEmail("admin-commission-" + UUID.randomUUID() + "@example.test");
+		admin.setPasswordHash("test-password-hash");
+		admin.setStatus("ACTIVE");
+		admin.setRoles(java.util.Set.of(adminRole));
+
+		mockMvc.perform(get("/api/admin/commissions")
+				.with(user(new AuthenticatedUser(admin))))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.length()").value(1))
+				.andExpect(jsonPath("$[0].sellerId").value(seller.getId().intValue()))
+				.andExpect(jsonPath("$[0].sellerName").value("Vendedor comisiones"))
+				.andExpect(jsonPath("$[0].paidOrders").value(3))
+				.andExpect(jsonPath("$[0].paidSales").value(300.00))
+				.andExpect(jsonPath("$[0].commissionAmount").value(17.00));
+		mockMvc.perform(get("/api/admin/commissions")
+				.with(user(new AuthenticatedUser(seller))))
+				.andExpect(status().isForbidden());
+	}
+
+	@Test
+	@Transactional
+	void sellerReservationIsAttributedToTheirAccountAndOnlyTheyCanReadSellerOrders() throws Exception {
+		Role sellerRole = roleRepository.findByRoleCode("SELLER")
+				.orElseGet(() -> {
+					Role role = new Role();
+					role.setRoleCode("SELLER");
+					role.setDescription("Vendedor de boletas.");
+					return roleRepository.saveAndFlush(role);
+				});
+		User seller = new User();
+		seller.setFullName("Vendedor autenticado");
+		seller.setEmail("seller-reservation-" + UUID.randomUUID() + "@example.test");
+		seller.setPasswordHash("test-password-hash");
+		seller.setStatus("ACTIVE");
+		seller.setRoles(java.util.Set.of(sellerRole));
+		seller = userRepository.saveAndFlush(seller);
+		AuthenticatedUser principal = new AuthenticatedUser(seller);
+
+		RaffleAdminResponse raffleResponse = adminRaffleService.createRaffle(
+				request(6400, 6401), null);
+		Raffle raffle = raffleRepository.findById(raffleResponse.id()).orElseThrow();
+		raffle.setStatus(RaffleStatus.ACTIVE);
+		raffleRepository.saveAndFlush(raffle);
+
+		String response = mockMvc.perform(post("/api/raffles/{raffleId}/reservations", raffle.getId())
+				.with(user(principal))
+				.with(csrf())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{
+						  "buyer": {
+						    "fullName": "Comprador del vendedor",
+						    "phone": "3001234567",
+						    "email": "buyer@example.test",
+						    "documentType": null,
+						    "documentNumber": null
+						  },
+						  "ticketNumbers": [6400]
+						}
+						"""))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.ticketNumbers[0]").value(6400))
+				.andReturn()
+				.getResponse()
+				.getContentAsString();
+		String orderCode = objectMapper.readValue(response, ReservationResponse.class).orderCode();
+		Order order = orderRepository.findByOrderCode(orderCode).orElseThrow();
+		assertEquals(SalesChannel.SELLER, order.getSalesChannel());
+		assertEquals(seller.getId(), order.getSellerUserId());
+
+		mockMvc.perform(get("/api/seller/orders").with(user(principal)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.content[*].buyerFullName")
+						.value(hasItem("Comprador del vendedor")));
+		mockMvc.perform(get("/api/admin/orders").with(user(principal)))
+				.andExpect(status().isForbidden());
+	}
+
+	@Test
+	@Transactional
+	void clientCanFilterOnlyTheirRafflesBySellersWithSales() throws Exception {
+		Role sellerRole = roleRepository.findByRoleCode("SELLER")
+				.orElseGet(() -> {
+					Role role = new Role();
+					role.setRoleCode("SELLER");
+					role.setDescription("Vendedor de boletas.");
+					return roleRepository.saveAndFlush(role);
+				});
+		User seller = new User();
+		seller.setFullName("Vendedor cliente");
+		seller.setEmail("seller-client-" + UUID.randomUUID() + "@example.test");
+		seller.setPasswordHash("test-password-hash");
+		seller.setStatus("ACTIVE");
+		seller.setRoles(java.util.Set.of(sellerRole));
+		seller = userRepository.saveAndFlush(seller);
+
+		Role clientRole = roleRepository.findByRoleCode("CLIENT")
+				.orElseGet(() -> {
+					Role role = new Role();
+					role.setRoleCode("CLIENT");
+					role.setDescription("Cliente que administra sus sorteos.");
+					return roleRepository.saveAndFlush(role);
+				});
+		User owner = new User();
+		owner.setFullName("Cliente filtro");
+		owner.setEmail("client-filter-" + UUID.randomUUID() + "@example.test");
+		owner.setPasswordHash("test-password-hash");
+		owner.setStatus("ACTIVE");
+		owner.setRoles(java.util.Set.of(clientRole));
+		owner = userRepository.saveAndFlush(owner);
+		User otherOwner = new User();
+		otherOwner.setFullName("Otro cliente");
+		otherOwner.setEmail("other-client-" + UUID.randomUUID() + "@example.test");
+		otherOwner.setPasswordHash("test-password-hash");
+		otherOwner.setStatus("ACTIVE");
+		otherOwner.setRoles(java.util.Set.of(clientRole));
+		otherOwner = userRepository.saveAndFlush(otherOwner);
+
+		RaffleAdminResponse ownedRaffle = adminRaffleService.createOwnedRaffle(
+				request(6400, 6401), owner.getId());
+		adminRaffleService.createOwnedRaffle(request(6500, 6501), owner.getId());
+		RaffleAdminResponse otherOwnersRaffle = adminRaffleService.createOwnedRaffle(
+				request(6600, 6601), otherOwner.getId());
+		recordSellerOrder(ownedRaffle, seller);
+		recordSellerOrder(otherOwnersRaffle, seller);
+
+		AuthenticatedUser principal = new AuthenticatedUser(owner);
+		mockMvc.perform(get("/api/client/sellers").with(user(principal)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$[*].id").value(hasItem(seller.getId().intValue())));
+
+		mockMvc.perform(get("/api/client/raffles")
+				.param("sellerId", seller.getId().toString())
+				.with(user(principal)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.length()").value(1))
+				.andExpect(jsonPath("$[0].id").value(ownedRaffle.id().intValue()));
+	}
+
+	@Test
+	@Transactional
+	void publicAndAdminRaffleViewsIdentifyTheOwnerWithoutPublishingTheirEmail() throws Exception {
+		User owner = new User();
+		owner.setFullName("Propietario de prueba");
+		owner.setEmail("owner-" + UUID.randomUUID() + "@example.test");
+		owner.setPasswordHash("test-password-hash");
+		owner.setStatus("ACTIVE");
+		owner = userRepository.saveAndFlush(owner);
+
+		RaffleAdminRequest activeRequest = new RaffleAdminRequest(
+				"Sorteo con propietario",
+				null,
+				1500,
+				1501,
+				new BigDecimal("25.00"),
+				2,
+				15,
+				new BigDecimal("5.00"),
+				"COP",
+				null,
+				null,
+				null,
+				RaffleStatus.ACTIVE,
+				"/images/premio-mayor-byd-yuan-plus.jpg");
+		RaffleAdminResponse created = adminRaffleService.createRaffle(activeRequest, owner.getId());
+
+		mockMvc.perform(get("/api/raffles"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$[*].ownerFullName").value(hasItem("Propietario de prueba")));
+		mockMvc.perform(get("/api/raffles/{raffleId}", created.id()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.ownerFullName").value("Propietario de prueba"))
+				.andExpect(jsonPath("$.prizeImageUrl")
+						.value("/images/premio-mayor-byd-yuan-plus.jpg"))
+				.andExpect(jsonPath("$.ownerEmail").doesNotExist());
+
+		Role role = new Role();
+		role.setRoleCode("ADMIN");
+		User admin = new User();
+		admin.setEmail("admin-raffle-owner@example.test");
+		admin.setFullName("Test Admin");
+		admin.setStatus("ACTIVE");
+		admin.setRoles(java.util.Set.of(role));
+		AuthenticatedUser principal = new AuthenticatedUser(admin);
+
+		mockMvc.perform(get("/api/admin/raffles").with(user(principal)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$[*].ownerFullName").value(hasItem("Propietario de prueba")))
+				.andExpect(jsonPath("$[*].ownerEmail").value(hasItem(owner.getEmail())));
 	}
 
 	@Test
@@ -300,6 +632,7 @@ class TurifaApplicationTests {
 				paymentRepository,
 				orderRepository,
 				orderTicketRepository,
+				receiptNotificationService,
 				transactionClient,
 				objectMapper,
 				clock,
@@ -322,6 +655,10 @@ class TurifaApplicationTests {
 	}
 
 	private RaffleAdminRequest request(int start, int end) {
+		return request(start, end, new BigDecimal("5.00"));
+	}
+
+	private RaffleAdminRequest request(int start, int end, BigDecimal commissionPercent) {
 		return new RaffleAdminRequest(
 				"Prueba transaccional",
 				null,
@@ -330,12 +667,56 @@ class TurifaApplicationTests {
 				new BigDecimal("25.00"),
 				2,
 				15,
-				new BigDecimal("5.00"),
+				commissionPercent,
 				"COP",
 				null,
 				null,
 				null,
-				RaffleStatus.DRAFT);
+				RaffleStatus.DRAFT,
+				null);
+	}
+
+	private void recordCommissionOrder(
+			Raffle raffle,
+			User seller,
+			SalesChannel salesChannel,
+			OrderStatus status,
+			String totalAmount) {
+		Buyer buyer = new Buyer();
+		buyer.setFullName("Comprador comisiones");
+		buyer.setPhone("3001234567");
+		buyer = buyerRepository.saveAndFlush(buyer);
+
+		Order order = new Order();
+		order.setRaffle(raffle);
+		order.setBuyer(buyer);
+		order.setSellerUserId(seller == null ? null : seller.getId());
+		order.setOrderCode(UUID.randomUUID().toString().replace("-", ""));
+		order.setSalesChannel(salesChannel);
+		order.setStatus(status);
+		order.setSubtotal(new BigDecimal(totalAmount));
+		order.setTotalAmount(new BigDecimal(totalAmount));
+		orderRepository.saveAndFlush(order);
+	}
+
+	private void recordSellerOrder(RaffleAdminResponse raffleResponse, User seller) {
+		Raffle raffle = raffleRepository.findById(raffleResponse.id()).orElseThrow();
+		Buyer buyer = new Buyer();
+		buyer.setFullName("Comprador de prueba");
+		buyer.setPhone("3001234567");
+		buyer = buyerRepository.saveAndFlush(buyer);
+
+		Order order = new Order();
+		order.setRaffle(raffle);
+		order.setBuyer(buyer);
+		order.setSellerUserId(seller.getId());
+		order.setOrderCode(UUID.randomUUID().toString().replace("-", ""));
+		order.setSalesChannel(SalesChannel.SELLER);
+		order.setStatus(OrderStatus.RESERVED);
+		order.setSubtotal(new BigDecimal("25.00"));
+		order.setTotalAmount(new BigDecimal("25.00"));
+		order.setReservationExpiresAt(OffsetDateTime.now(clock).plusMinutes(15));
+		orderRepository.saveAndFlush(order);
 	}
 
 	private String requestJson(int start, int end) {

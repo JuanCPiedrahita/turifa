@@ -54,12 +54,15 @@ class WompiWebhookServiceTest {
 	private final PaymentRepository paymentRepository = mock(PaymentRepository.class);
 	private final OrderRepository orderRepository = mock(OrderRepository.class);
 	private final OrderTicketRepository orderTicketRepository = mock(OrderTicketRepository.class);
+	private final PurchaseReceiptNotificationService receiptNotificationService =
+			mock(PurchaseReceiptNotificationService.class);
 	private final WompiTransactionClient wompiTransactionClient = mock(WompiTransactionClient.class);
 	private final WompiWebhookService service = new WompiWebhookService(
 			paymentEventRepository,
 			paymentRepository,
 			orderRepository,
 			orderTicketRepository,
+			receiptNotificationService,
 			wompiTransactionClient,
 			new ObjectMapper(),
 			Clock.fixed(NOW.toInstant(), ZoneOffset.UTC),
@@ -92,6 +95,7 @@ class WompiWebhookServiceTest {
 		assertEquals(OrderStatus.PAID, order.getStatus());
 		assertEquals(TicketStatus.SOLD, ticket.getStatus());
 		assertEquals("PROCESSED", paymentEvent.getProcessingStatus());
+		verify(receiptNotificationService).enqueueForPaidOrder(order);
 		verify(paymentEventRepository).save(paymentEvent);
 	}
 

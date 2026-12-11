@@ -22,5 +22,8 @@ public record RaffleAdminResponse(
 		RaffleStatus status,
 		Long createdBy,
 		OffsetDateTime createdAt,
-		OffsetDateTime updatedAt) {
+		OffsetDateTime updatedAt,
+		String ownerFullName,
+		String ownerEmail,
+		String prizeImageUrl) {
 }
