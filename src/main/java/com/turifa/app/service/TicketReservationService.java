@@ -85,7 +85,9 @@ public class TicketReservationService {
 		Raffle raffle = raffleRepository.findByIdForUpdate(raffleId)
 				.orElseThrow(() -> new NotFoundException("Sorteo no encontrado."));
 		validateSaleIsOpen(raffle, now);
-		if (requestedNumbers.size() > raffle.getMaxTicketsPerOrder()) {
+		int requestedCount = requestedNumbers.size();
+		boolean isRandomPackage = requestedCount == 10 || requestedCount == 20 || requestedCount == 50;
+		if (requestedCount > raffle.getMaxTicketsPerOrder() && !isRandomPackage) {
 			throw new BadRequestException("La cantidad de boletos supera el máximo permitido por orden.");
 		}
 		if (requestedNumbers.stream().anyMatch(number ->

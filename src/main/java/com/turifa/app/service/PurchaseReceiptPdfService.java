@@ -23,10 +23,12 @@ import org.springframework.stereotype.Service;
 @Service
 public class PurchaseReceiptPdfService {
 
-	private static final Color PURPLE = new Color(65, 24, 112);
-	private static final Color TEXT = new Color(48, 34, 64);
-	private static final Color MUTED = new Color(122, 108, 136);
-	private static final Color PALE = new Color(248, 243, 251);
+	private static final Color NAVY = new Color(9, 45, 75);
+	private static final Color TEAL = new Color(22, 185, 200);
+	private static final Color TEXT = new Color(18, 50, 75);
+	private static final Color MUTED = new Color(98, 121, 139);
+	private static final Color PALE = new Color(245, 250, 252);
+	private static final Color YELLOW = new Color(245, 200, 74);
 	private static final DateTimeFormatter PAID_AT_FORMAT =
 			DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm 'UTC'", Locale.ROOT);
 
@@ -85,13 +87,13 @@ public class PurchaseReceiptPdfService {
 			PDFont regular,
 			PDFont bold) throws IOException {
 		PDRectangle page = PDRectangle.A4;
-		content.setNonStrokingColor(PURPLE);
+		content.setNonStrokingColor(NAVY);
 		content.addRect(0, page.getHeight() - 125, page.getWidth(), 125);
 		content.fill();
-		drawText(content, bold, 23, 48, 785, "TURIFA", Color.WHITE);
-		drawText(content, regular, 10, 48, 762, "LA SUERTE SE SIENTE CERCA", new Color(232, 214, 249));
+		drawText(content, bold, 23, 48, 785, "WINTICKET", Color.WHITE);
+		drawText(content, regular, 10, 48, 762, "LA SUERTE SE SIENTE CERCA", new Color(201, 220, 236));
 		drawText(content, bold, 15, 48, 718, "COMPROBANTE DE COMPRA", TEXT);
-		drawText(content, regular, 10, 48, 697, "Pago confirmado", new Color(43, 132, 94));
+		drawText(content, regular, 10, 48, 697, "Pago confirmado", TEAL);
 		drawText(content, bold, 10, 390, 718, "ORDEN", MUTED);
 		drawText(content, bold, 10, 390, 699, receipt.orderCode(), TEXT);
 		drawRule(content, 48, 677, 500);
@@ -135,7 +137,7 @@ public class PurchaseReceiptPdfService {
 				continuation ? "TUS NÚMEROS DE LA SUERTE (CONT.)" : "TUS NÚMEROS DE LA SUERTE", MUTED);
 		float y = top - 39;
 		for (String line : lines) {
-			drawText(content, bold, 10, 64, y, line, PURPLE);
+			drawText(content, bold, 10, 64, y, line, TEAL);
 			y -= 15;
 		}
 		return ticketBottom;
@@ -152,11 +154,11 @@ public class PurchaseReceiptPdfService {
 			PurchaseReceiptDetails receipt,
 			float ticketBottom) throws IOException {
 		float totalBottom = ticketBottom - 82;
-		content.setNonStrokingColor(new Color(255, 246, 213));
+		content.setNonStrokingColor(YELLOW);
 		content.addRect(48, totalBottom, 500, 66);
 		content.fill();
 		drawText(content, regular, 9, 64, totalBottom + 44, "TOTAL PAGADO", MUTED);
-		drawText(content, bold, 20, 64, totalBottom + 19, formatMoney(receipt.totalAmount(), receipt.currency()), PURPLE);
+		drawText(content, bold, 20, 64, totalBottom + 19, formatMoney(receipt.totalAmount(), receipt.currency()), NAVY);
 		drawText(content, regular, 9, 48, totalBottom - 20,
 				"Conserva este comprobante como constancia de tu compra.", MUTED);
 	}
@@ -184,7 +186,7 @@ public class PurchaseReceiptPdfService {
 	}
 
 	private void drawRule(PDPageContentStream content, float x, float y, float width) throws IOException {
-		content.setStrokingColor(new Color(232, 222, 237));
+		content.setStrokingColor(new Color(220, 232, 238));
 		content.moveTo(x, y);
 		content.lineTo(x + width, y);
 		content.stroke();

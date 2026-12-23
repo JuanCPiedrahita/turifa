@@ -1,6 +1,9 @@
 HELP.md
 target/
 data/raffle-images/
+database/production/
+logs/
+HISTORIAL_CHAT_WINTICKET.md
 .mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
 !**/src/test/**/target/

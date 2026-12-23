@@ -38,13 +38,13 @@ public class PurchaseReceiptEmailSender {
 			MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
 			helper.setFrom(fromAddress);
 			helper.setTo(receipt.buyerEmail());
-			helper.setSubject("Tu comprobante de compra Turifa · " + receipt.orderCode());
+			helper.setSubject("Tu comprobante de compra Winticket · " + receipt.orderCode());
 			helper.setText(
 					"Hola " + receipt.buyerFullName() + ",\n\n"
 							+ "Tu pago fue confirmado. Adjuntamos el comprobante PDF de tu compra en el sorteo "
 							+ receipt.raffleName() + ", con los números seleccionados.\n\n"
 							+ "Código de orden: " + receipt.orderCode() + "\n"
-							+ "Gracias por participar en Turifa.",
+							+ "Gracias por participar en Winticket.",
 					false);
 			helper.addAttachment(
 					"comprobante-" + receipt.orderCode() + ".pdf",

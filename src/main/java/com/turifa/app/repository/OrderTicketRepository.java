@@ -29,6 +29,15 @@ public interface OrderTicketRepository extends JpaRepository<OrderTicket, Long> 
 			""")
 	List<OrderTicket> findCurrentByOrderId(@Param("orderId") Long orderId);
 
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("""
+			select ot from OrderTicket ot
+			join fetch ot.ticket
+			where ot.order.id = :orderId
+			  and ot.isCurrent = false
+			""")
+	List<OrderTicket> findReleasedByOrderId(@Param("orderId") Long orderId);
+
 	@Query("""
 			select ot.ticket.ticketNumber from OrderTicket ot
 			where ot.order.id = :orderId

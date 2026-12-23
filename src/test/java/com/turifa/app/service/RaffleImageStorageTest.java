@@ -1,6 +1,7 @@
 package com.turifa.app.service;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -45,5 +46,17 @@ class RaffleImageStorageTest {
 				"image", "prize.svg", "image/svg+xml", "<svg></svg>".getBytes());
 
 		assertThrows(BadRequestException.class, () -> storage.store(image));
+	}
+
+	@Test
+	void deletesManagedImagesWithoutTouchingExternalUrls() throws Exception {
+		Files.createDirectories(imageDirectory);
+		Path image = imageDirectory.resolve("123e4567-e89b-12d3-a456-426614174000.jpg");
+		Files.writeString(image, "image");
+		RaffleImageStorage storage = new RaffleImageStorage(imageDirectory.toString());
+
+		assertTrue(storage.delete("/raffle-images/" + image.getFileName()));
+		assertFalse(Files.exists(image));
+		assertFalse(storage.delete("https://example.com/image.jpg"));
 	}
 }

@@ -17,9 +17,11 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 
 import com.turifa.app.dto.AvailableTicketsResponse;
+import com.turifa.app.dto.RaffleResponse;
 import com.turifa.app.enums.RaffleStatus;
 import com.turifa.app.enums.TicketStatus;
 import com.turifa.app.exception.BadRequestException;
+import com.turifa.app.exception.ReservationConflictException;
 import com.turifa.app.model.Raffle;
 import com.turifa.app.model.Ticket;
 import com.turifa.app.repository.RaffleRepository;
@@ -69,5 +71,46 @@ class RaffleServiceSearchTest {
 	void rejectsSearchOutsideRaffleTicketRange() {
 		assertThrows(BadRequestException.class,
 				() -> service.findAvailableTicketPage(42L, 1_000, 50));
+	}
+
+	@Test
+	void publicRaffleResponsesCountOnlySoldTicketsAsSales() {
+		when(raffleRepository.findCurrentlyOnSale(
+				RaffleStatus.ACTIVE, OffsetDateTime.parse("2026-12-08T17:00:00Z")))
+				.thenReturn(List.of(raffle));
+		when(ticketRepository.countByRaffle_IdAndStatus(42L, TicketStatus.AVAILABLE)).thenReturn(700L);
+		when(ticketRepository.countByRaffle_IdAndStatus(42L, TicketStatus.SOLD)).thenReturn(200L);
+
+		RaffleResponse listed = service.listRafflesOnSale().get(0);
+		RaffleResponse detail = service.getRaffleOnSale(42L);
+		assertEquals(700L, listed.availableTickets());
+		assertEquals(200L, listed.soldTickets());
+		assertEquals(200L, detail.soldTickets());
+	}
+
+	@Test
+	void selectsOnlySupportedRandomTicketPackages() {
+		raffle.setMaxTicketsPerOrder(50);
+		when(ticketRepository.findRandomAvailableTicketNumbers(42L, 20))
+				.thenReturn(List.of(4, 27, 81, 12, 50, 6, 9, 11, 13, 15,
+						19, 21, 24, 30, 35, 40, 45, 55, 60, 70));
+
+		assertEquals(20, service.findRandomAvailableTicketNumbers(42L, 20).size());
+		assertThrows(BadRequestException.class,
+				() -> service.findRandomAvailableTicketNumbers(42L, 15));
+	}
+
+	@Test
+	void rejectsRandomPackagesThatExceedRaffleOrInventoryLimits() {
+		raffle.setMaxTicketsPerOrder(20);
+		when(ticketRepository.findRandomAvailableTicketNumbers(42L, 50))
+				.thenReturn(java.util.stream.IntStream.rangeClosed(1, 50).boxed().toList());
+		assertEquals(50, service.findRandomAvailableTicketNumbers(42L, 50).size());
+
+		raffle.setMaxTicketsPerOrder(50);
+		when(ticketRepository.findRandomAvailableTicketNumbers(42L, 50))
+				.thenReturn(List.of(1, 2, 3));
+		assertThrows(ReservationConflictException.class,
+				() -> service.findRandomAvailableTicketNumbers(42L, 50));
 	}
 }

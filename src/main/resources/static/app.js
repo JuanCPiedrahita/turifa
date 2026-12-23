@@ -116,6 +116,20 @@ function formatDate(value) {
 	}).format(new Date(value));
 }
 
+function renderSalesProgress(raffle) {
+	const total = raffle.ticketEndNumber - raffle.ticketStartNumber + 1;
+	const sold = raffle.soldTickets;
+	if (!Number.isSafeInteger(total) || total <= 0 ||
+			!Number.isSafeInteger(sold) || sold < 0 || sold > total) {
+		return '<p class="sales-progress-unavailable">Progreso de ventas no disponible.</p>';
+	}
+	const percentage = Math.round((sold / total) * 1000000) / 10000;
+	return `<div class="sales-progress">
+		<div class="sales-progress-label"><span>Boletos vendidos</span><strong>${percentage.toLocaleString('es-CO', { maximumFractionDigits: 4 })}%</strong></div>
+		<progress value="${percentage}" max="100" aria-label="Porcentaje de boletos vendidos en ${escapeHtml(raffle.name)}"></progress>
+	</div>`;
+}
+
 async function loadRaffles() {
 	try {
 		const raffles = await api('/api/raffles');
@@ -139,6 +153,7 @@ async function loadRaffles() {
 						<div><small>Desde</small><strong>${formatMoney(raffle.ticketPrice, raffle.currency)}</strong></div>
 						<div class="ticket-left"><small>Disponibles</small><strong>${Number(raffle.availableTickets).toLocaleString('es-CO')}</strong></div>
 					</div>
+					${renderSalesProgress(raffle)}
 					<button class="button button-dark" type="button" data-raffle-id="${Number(raffle.id)}">Elegir números <span aria-hidden="true">→</span></button>
 				</div>
 			</article>`).join('');
@@ -178,19 +193,52 @@ function renderRaffleDetail() {
 			: ''}
 		<div class="ticket-area">
 			<div class="ticket-toolbar"><h3>Escoge tus números</h3><span id="available-count"></span></div>
+			<div class="ticket-packages">
+				<div><strong>Elige tu jugada</strong><span>Seleccionamos números disponibles al azar. Tú confirmas la reserva.</span></div>
+				<div class="ticket-package-actions">
+					${[
+						{ size: 10, name: 'Inicial', message: 'Tu entrada al sorteo. Diez oportunidades para empezar a soñar.' },
+						{ size: 20, name: 'Fuerte', message: 'Duplica las oportunidades del paquete inicial.', recommended: true },
+						{ size: 50, name: 'VIP', message: 'La jugada con mayor número de oportunidades.' }
+					].map(item => `
+						<button class="ticket-package${item.recommended ? ' recommended' : ''}" type="button" data-ticket-package="${item.size}" disabled>
+							${item.recommended ? '<span class="package-badge">MÁS ELEGIDO</span>' : ''}
+							<span class="package-name">${item.name}</span>
+							<strong>${item.size} boletas</strong>
+							<span class="package-message">${item.message}</span>
+							<b>${formatMoney(item.size * Number(activeRaffle.ticketPrice), activeRaffle.currency)}</b>
+						</button>
+					`).join('')}
+				</div>
+			</div>
+			<div class="selected-ticket-panel selected-ticket-panel-top">
+				<div class="selection-summary">
+					<p><strong>Boletas seleccionadas:</strong> <span id="selection-count">0</span></p>
+					<div class="selected-ticket-heading-actions">
+						<button id="continue-ticket-selection" class="button button-dark" type="button" disabled>Continuar con la compra →</button>
+						<button id="clear-ticket-selection" class="button button-outline" type="button" disabled>Limpiar selección</button>
+					</div>
+				</div>
+				<div id="selected-ticket-chips" class="selected-ticket-chips"></div>
+			</div>
 			<div id="ticket-grid" class="ticket-grid"><div class="loading-card"><span class="spinner"></span> Consultando números…</div></div>
 			<div id="ticket-pagination" class="ticket-pagination"></div>
-			<p class="selection-summary">Seleccionados: <strong id="selection-count">0</strong> de ${Number(activeRaffle.maxTicketsPerOrder)}</p>
 		</div>
 		<form id="buyer-form" class="buyer-form">
 			<h3>${isSellerUser() ? 'Datos del comprador' : 'Tus datos para la reserva'}</h3>
 			<label class="field">Nombre completo<input name="fullName" required maxlength="160" autocomplete="name" placeholder="Nombre y apellido"></label>
 			<label class="field">Teléfono<input name="phone" type="tel" required maxlength="30" autocomplete="tel" placeholder="+57 300 000 0000"></label>
 			<label class="field field-wide">Correo electrónico <span style="font-weight:400">(opcional)</span><input name="email" type="email" maxlength="254" autocomplete="email" placeholder="tu@correo.com"></label>
+			<p class="terms-note field-wide"><a href="/terminos.html" target="_blank" rel="noopener noreferrer">Ver términos y condiciones</a>.</p>
 			<p id="reservation-error" class="form-error field-wide" role="alert"></p>
 			<button class="button button-dark field-wide" type="submit">${isSellerUser() ? 'Registrar venta y reservar' : 'Reservar mis números'} <span aria-hidden="true">→</span></button>
 		</form>`;
 	detailContent.querySelector('#buyer-form').addEventListener('submit', submitReservation);
+	detailContent.querySelector('#clear-ticket-selection').addEventListener('click', clearTicketSelection);
+	detailContent.querySelector('#continue-ticket-selection').addEventListener('click', continueTicketSelection);
+	detailContent.querySelectorAll('[data-ticket-package]').forEach(button => {
+		button.addEventListener('click', () => selectRandomTicketPackage(Number(button.dataset.ticketPackage)));
+	});
 }
 
 async function loadTicketPage() {
@@ -198,9 +246,18 @@ async function loadTicketPage() {
 	grid.innerHTML = '<div class="loading-card"><span class="spinner"></span> Consultando números…</div>';
 	try {
 		const result = await api(`/api/raffles/${activeRaffle.id}/tickets?page=${ticketPage}&size=50`);
+		const digits = Math.max(
+			String(Math.abs(activeRaffle.ticketStartNumber)).length,
+			String(Math.abs(activeRaffle.ticketEndNumber)).length
+		);
+		grid.className = `ticket-grid ${digits >= 6 ? 'ticket-grid-long' : digits >= 4 ? 'ticket-grid-medium' : 'ticket-grid-short'}`;
 		ticketTotalPages = result.totalPages;
 		detailContent.querySelector('#available-count').textContent =
 			`${Number(result.totalElements).toLocaleString('es-CO')} números disponibles`;
+		detailContent.querySelectorAll('[data-ticket-package]').forEach(button => {
+			const size = Number(button.dataset.ticketPackage);
+			button.disabled = size > Number(result.totalElements);
+		});
 		const numbers = result.ticketNumbers;
 		grid.innerHTML = numbers.length ? numbers.map(number => `
 			<button class="ticket-option${selectedTickets.has(number) ? ' selected' : ''}" type="button"
@@ -223,6 +280,32 @@ async function loadTicketPage() {
 	}
 }
 
+async function selectRandomTicketPackage(size) {
+	const error = detailContent.querySelector('#reservation-error');
+	const buttons = detailContent.querySelectorAll('[data-ticket-package]');
+	buttons.forEach(button => button.disabled = true);
+	error.textContent = '';
+	try {
+		const numbers = await api(`/api/raffles/${activeRaffle.id}/tickets/random?count=${size}`);
+		selectedTickets = new Set(numbers);
+		detailContent.querySelectorAll('[data-ticket]').forEach(button => {
+			const selected = selectedTickets.has(Number(button.dataset.ticket));
+			button.classList.toggle('selected', selected);
+			button.setAttribute('aria-pressed', String(selected));
+		});
+		updateSelectionCount();
+		error.closest('.buyer-form').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+	} catch (requestError) {
+		error.textContent = requestError.message;
+	} finally {
+		const availableCount = Number(activeRaffle.availableTickets);
+		buttons.forEach(button => {
+			const packageSize = Number(button.dataset.ticketPackage);
+			button.disabled = packageSize > availableCount;
+		});
+	}
+}
+
 function toggleTicket(number) {
 	if (selectedTickets.has(number)) {
 		selectedTickets.delete(number);
@@ -241,6 +324,37 @@ function toggleTicket(number) {
 function updateSelectionCount() {
 	const count = detailContent.querySelector('#selection-count');
 	if (count) count.textContent = String(selectedTickets.size);
+	const clearButton = detailContent.querySelector('#clear-ticket-selection');
+	if (clearButton) clearButton.disabled = selectedTickets.size === 0;
+	const continueButton = detailContent.querySelector('#continue-ticket-selection');
+	if (continueButton) continueButton.disabled = selectedTickets.size === 0;
+	const chips = detailContent.querySelector('#selected-ticket-chips');
+	if (chips) {
+		chips.innerHTML = [...selectedTickets]
+			.sort((left, right) => left - right)
+			.map(number => `<button class="selected-ticket-chip" type="button" data-remove-ticket="${number}">
+				${escapeHtml(formatTicketNumber(number))} <span aria-hidden="true">×</span>
+			</button>`).join('');
+		chips.querySelectorAll('[data-remove-ticket]').forEach(button => {
+			button.addEventListener('click', () => toggleTicket(Number(button.dataset.removeTicket)));
+		});
+	}
+}
+
+function clearTicketSelection() {
+	selectedTickets.clear();
+	detailContent.querySelectorAll('[data-ticket]').forEach(button => {
+		button.classList.remove('selected');
+		button.setAttribute('aria-pressed', 'false');
+	});
+	updateSelectionCount();
+}
+
+function continueTicketSelection() {
+	if (!selectedTickets.size) return;
+	const form = detailContent.querySelector('#buyer-form');
+	form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+	window.setTimeout(() => form.querySelector('input:invalid')?.focus(), 250);
 }
 
 async function changeTicketPage(direction) {
@@ -316,6 +430,7 @@ async function loadWompiCheckout(reservation) {
 		);
 		checkoutArea.replaceChildren();
 		const form = document.createElement('form');
+		form.addEventListener('submit', event => event.preventDefault());
 		const script = document.createElement('script');
 		script.src = 'https://checkout.wompi.co/widget.js';
 		script.setAttribute('data-render', 'button');
@@ -341,7 +456,7 @@ async function refreshPaymentStatus(orderCode) {
 	const result = detailContent.querySelector('#payment-result');
 	if (!button || !result) return;
 	button.disabled = true;
-	result.textContent = 'Consultando el estado con Turifa…';
+	result.textContent = 'Consultando el estado con Winticket…';
 	try {
 		const status = await api(
 			`/api/payments/wompi/orders/${encodeURIComponent(orderCode)}/status`
@@ -367,7 +482,19 @@ async function refreshPaymentStatus(orderCode) {
 async function showAdminView() {
 	loginPanel.hidden = false;
 	adminPanel.hidden = true;
-	document.querySelector('#login-error').textContent = '';
+	const loginError = document.querySelector('#login-error');
+	const googleLoginOptions = document.querySelector('#google-login-options');
+	const googleLoginFailed = new URLSearchParams(window.location.search).get('google_login') === 'failed';
+	loginError.textContent = googleLoginFailed
+		? 'No se pudo iniciar sesión con Google. Verifica que sea una cuenta cliente activa y vuelve a intentarlo.'
+		: '';
+	try {
+		const googleStatus = await api('/api/auth/google/enabled');
+		googleLoginOptions.hidden = !googleStatus.enabled;
+	} catch (error) {
+		googleLoginOptions.hidden = true;
+		loginError.textContent = `No se pudo verificar el acceso con Google: ${error.message}`;
+	}
 	try {
 		const user = await api('/api/auth/me');
 		if (!user.roles?.some(role => role === 'ADMIN' || role === 'CLIENT' || role === 'SELLER')) {
@@ -714,6 +841,7 @@ function showRaffleForm(raffle = null) {
 	form.elements.reservationMinutes.value = raffle?.reservationMinutes ?? 15;
 	form.elements.sellerCommissionPercent.value = raffle?.sellerCommissionPercent ?? 0;
 	form.elements.prizeImageUrl.value = raffle?.prizeImageUrl || '';
+	document.querySelector('#remove-raffle-image-actions').hidden = !raffle?.id || !raffle?.prizeImageUrl;
 	form.elements.status.value = isAdminUser() ? (raffle?.status || 'DRAFT') : 'DRAFT';
 	document.querySelector('#raffle-status-field').hidden = !isAdminUser();
 	form.elements.salesStartAt.value = toLocalDateTime(raffle?.salesStartAt);
@@ -806,6 +934,32 @@ async function cancelRaffle(raffleId) {
 	}
 }
 
+async function removeRaffleImage() {
+	const form = document.querySelector('#raffle-form');
+	const raffleId = form.elements.id.value;
+	if (!raffleId || !window.confirm('¿Quieres eliminar la imagen actual de este sorteo?')) return;
+	const button = document.querySelector('#remove-raffle-image-button');
+	const error = document.querySelector('#raffle-form-error');
+	button.disabled = true;
+	error.textContent = '';
+	try {
+		await api(`${raffleApiBase()}/${raffleId}/image`, {
+			method: 'DELETE',
+			headers: await csrfHeaders()
+		});
+		form.elements.prizeImageUrl.value = '';
+		form.elements.prizeImageFile.value = '';
+		document.querySelector('#remove-raffle-image-actions').hidden = true;
+		await loadAdminRaffles();
+		await loadRaffles();
+		showToast('Imagen eliminada.');
+	} catch (requestError) {
+		error.textContent = requestError.message;
+	} finally {
+		button.disabled = false;
+	}
+}
+
 async function changeRaffleStatus(raffleId, status) {
 	const label = status === 'ACTIVE' ? 'activar' : 'pausar';
 	if (!window.confirm(`¿Quieres ${label} este sorteo?`)) return;
@@ -838,7 +992,7 @@ function showAccountForm(role) {
 	document.querySelector('#client-form-error').textContent = '';
 	const isClient = role === 'CLIENT';
 	document.querySelector('#account-form-eyebrow').textContent =
-		isClient ? 'ACCESO A TURIFA' : 'EQUIPO DE VENTAS';
+		isClient ? 'ACCESO A WINTICKET' : 'EQUIPO DE VENTAS';
 	document.querySelector('#account-form-title').textContent =
 		isClient ? 'Crear cuenta cliente' : 'Crear cuenta vendedor';
 	form.querySelector('input[name="password"] + small').textContent =
@@ -901,6 +1055,7 @@ function showView() {
 document.querySelector('#login-form').addEventListener('submit', handleLogin);
 document.querySelector('#logout-button').addEventListener('click', handleLogout);
 document.querySelector('#raffle-form').addEventListener('submit', saveRaffle);
+document.querySelector('#remove-raffle-image-button').addEventListener('click', removeRaffleImage);
 document.querySelector('#orders-view-button').addEventListener('click', showAdminOrders);
 document.querySelector('#commissions-view-button').addEventListener('click', showAdminCommissions);
 document.querySelector('#commissions-refresh-button').addEventListener('click', loadAdminCommissions);

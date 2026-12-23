@@ -34,6 +34,7 @@ class PurchaseReceiptPdfServiceTest {
 
 		try (var document = Loader.loadPDF(pdf)) {
 			String text = new PDFTextStripper().getText(document);
+			assertTrue(text.contains("WINTICKET"));
 			assertTrue(text.contains("order-abc-123"));
 			assertTrue(text.contains("María Compradora"));
 			assertTrue(text.contains("Sorteo de prueba"));

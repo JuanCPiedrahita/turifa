@@ -1,0 +1,23 @@
+[Unit]
+Description=Winticket Spring Boot backend
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=winticket
+Group=winticket
+WorkingDirectory=/opt/winticket
+EnvironmentFile=/etc/winticket/winticket.env
+ExecStart=/usr/bin/java -jar /opt/winticket/app.jar --spring.profiles.active=prod
+Restart=on-failure
+RestartSec=10
+SuccessExitStatus=143
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/winticket
+
+[Install]
+WantedBy=multi-user.target

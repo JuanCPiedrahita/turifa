@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.mock;
@@ -133,6 +134,9 @@ class TurifaApplicationTests {
 				.andExpect(status().isOk())
 				.andExpect(forwardedUrl("index.html"));
 		mockMvc.perform(get("/index.html"))
+				.andExpect(status().isOk())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML));
+		mockMvc.perform(get("/terminos.html"))
 				.andExpect(status().isOk())
 				.andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML));
 		mockMvc.perform(get("/images/premio-mayor-byd-yuan-plus.jpg"))
@@ -290,12 +294,13 @@ class TurifaApplicationTests {
 		mockMvc.perform(get("/api/admin/commissions")
 				.with(user(new AuthenticatedUser(admin))))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.length()").value(1))
-				.andExpect(jsonPath("$[0].sellerId").value(seller.getId().intValue()))
-				.andExpect(jsonPath("$[0].sellerName").value("Vendedor comisiones"))
-				.andExpect(jsonPath("$[0].paidOrders").value(3))
-				.andExpect(jsonPath("$[0].paidSales").value(300.00))
-				.andExpect(jsonPath("$[0].commissionAmount").value(17.00));
+				.andExpect(jsonPath("$[?(@.sellerId == " + seller.getId() + ")]", hasSize(1)))
+				.andExpect(jsonPath("$[?(@.sellerId == " + seller.getId() + ")].sellerName")
+						.value(hasItem("Vendedor comisiones")))
+				.andExpect(jsonPath("$[?(@.sellerId == " + seller.getId() + ")].paidOrders").value(hasItem(3)))
+				.andExpect(jsonPath("$[?(@.sellerId == " + seller.getId() + ")].paidSales").value(hasItem(300.00)))
+				.andExpect(jsonPath("$[?(@.sellerId == " + seller.getId() + ")].commissionAmount")
+						.value(hasItem(17.00)));
 		mockMvc.perform(get("/api/admin/commissions")
 				.with(user(new AuthenticatedUser(seller))))
 				.andExpect(status().isForbidden());
@@ -584,6 +589,13 @@ class TurifaApplicationTests {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{}"))
 				.andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void wompiCheckoutRouteIsPublic() throws Exception {
+		mockMvc.perform(post("/api/payments/wompi/orders/missing-order/checkout")
+				.with(csrf()))
+				.andExpect(status().isNotFound());
 	}
 
 	@Test

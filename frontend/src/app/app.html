@@ -1,0 +1,429 @@
+<header class="site-header">
+  <a class="brand" href="#" (click)="closeRaffle()" aria-label="Winticket Online, inicio">
+    <img class="brand-logo-mark" src="/winticket-mark.png" alt="" />
+    <span class="brand-wordmark"><strong>WIN TICKET</strong><small>ONLINE.COM</small></span>
+  </a>
+  <nav aria-label="Navegación principal">
+    <a href="#sorteos" (click)="closeRaffle()">Sorteos</a>
+    <a href="#como-funciona" (click)="closeRaffle()">Cómo funciona</a>
+  </nav>
+  @if (user(); as account) {
+    <button class="header-cta account-trigger" type="button" (click)="openAccount()">
+      <span class="account-avatar">{{ account.fullName.charAt(0).toUpperCase() }}</span>
+      Mi cuenta <span aria-hidden="true">↗</span>
+    </button>
+  } @else {
+    <button class="header-cta" type="button" (click)="openAccount()">Acceso y gestión <span>↗</span></button>
+  }
+</header>
+
+@if (accountOpen()) {
+  <div class="account-overlay" (click)="closeAccount()">
+    <section class="account-dialog" role="dialog" aria-modal="true" aria-labelledby="account-title" (click)="$event.stopPropagation()">
+      <button class="account-close" type="button" aria-label="Cerrar" (click)="closeAccount()">×</button>
+      @if (user(); as account) {
+        <div class="account-heading">
+          <div class="account-avatar account-avatar-large">{{ account.fullName.charAt(0).toUpperCase() }}</div>
+          <div>
+            <p class="eyebrow eyebrow-dark">TU ESPACIO WINTICKET</p>
+            <h2 id="account-title">¡Hola, {{ account.fullName.split(' ')[0] }}!</h2>
+            <p>{{ account.email }}</p>
+          </div>
+        </div>
+        <div class="account-orders-heading">
+          <div><p class="eyebrow eyebrow-dark">TODO EN UN SOLO LUGAR</p><h3>Reservas de tus sorteos</h3></div>
+          <button class="account-logout" type="button" [disabled]="loggingOut()" (click)="logout()">
+            {{ loggingOut() ? 'Cerrando…' : 'Cerrar sesión' }}
+          </button>
+        </div>
+
+        @if (accountError()) {
+          <div class="account-alert" role="alert">
+            {{ accountError() }}
+            <button type="button" (click)="loadClientOrders(ordersPage())">Intentar de nuevo</button>
+          </div>
+        } @else if (ordersLoading()) {
+          <div class="loading-state compact"><span class="spinner"></span><span>Cargando tus reservas…</span></div>
+        } @else if (!clientOrders().length) {
+          <div class="account-empty">
+            <span>✳</span><strong>Aún no hay órdenes en tus sorteos</strong>
+            <p>Las reservas de tus participantes aparecerán aquí.</p>
+            <button type="button" (click)="closeAccount()">Explorar sorteos <span>→</span></button>
+          </div>
+        } @else {
+          <div class="order-list">
+            @for (order of clientOrders(); track order.id) {
+              <article class="client-order">
+                <div class="client-order-top">
+                  <div><span class="order-reference">ORDEN {{ order.orderCode }}</span><h4>{{ order.raffleName }}</h4></div>
+                  <span [class]="'order-status status-' + order.status.toLowerCase()">{{ orderStatusLabel(order.status) }}</span>
+                </div>
+                <div class="client-order-details">
+                  <span>Números <strong>{{ formatOrderTicketList(order) }}</strong></span>
+                  <span>Total <strong>{{ formatMoney(order.totalAmount, order.currency) }}</strong></span>
+                </div>
+                @if (order.reservationExpiresAt && order.status === 'RESERVED') {
+                  <p class="order-expiration">Tu reserva vence el {{ formatDate(order.reservationExpiresAt) }}</p>
+                }
+              </article>
+            }
+          </div>
+          @if (ordersTotalPages() > 1) {
+            <div class="pagination account-pagination">
+              <button type="button" [disabled]="ordersPage() === 0" (click)="changeOrdersPage(-1)">← Anteriores</button>
+              <span>{{ ordersPage() + 1 }} / {{ ordersTotalPages() }}</span>
+              <button type="button" [disabled]="ordersPage() + 1 >= ordersTotalPages()" (click)="changeOrdersPage(1)">Siguientes →</button>
+            </div>
+          }
+        }
+      } @else {
+        <div class="login-heading">
+          <span class="login-spark">✳</span>
+          <p class="eyebrow eyebrow-dark">BIENVENIDO DE VUELTA</p>
+          <h2 id="account-title">Entra a tu cuenta</h2>
+          <p>Inicia sesión como cliente, vendedor o administrador.</p>
+        </div>
+        <form class="login-form" [formGroup]="loginForm" (ngSubmit)="submitLogin()">
+          <label>Correo electrónico
+            <input formControlName="email" type="email" autocomplete="username" placeholder="tu@correo.com" />
+            @if (loginForm.controls.email.touched && loginForm.controls.email.invalid) {
+              <small class="field-error">Escribe un correo electrónico válido.</small>
+            }
+          </label>
+          <label>Contraseña
+            <input formControlName="password" type="password" autocomplete="current-password" placeholder="Tu contraseña" />
+            @if (loginForm.controls.password.touched && loginForm.controls.password.invalid) {
+              <small class="field-error">Escribe tu contraseña para continuar.</small>
+            }
+          </label>
+          @if (loginError()) { <p class="login-error" role="alert">{{ loginError() }}</p> }
+          <button class="primary-button login-submit" type="submit" [disabled]="loggingIn()">
+            {{ loggingIn() ? 'Ingresando…' : 'Iniciar sesión' }} <span aria-hidden="true">→</span>
+          </button>
+        </form>
+        @if (googleLoginStatusError()) {
+          <p class="login-error" role="alert">{{ googleLoginStatusError() }}</p>
+        } @else if (googleLoginEnabled()) {
+          <div class="google-login-options">
+            <span>O continúa con</span>
+            <a class="google-login-button" href="/oauth2/authorization/google">Continuar como cliente con Google</a>
+          </div>
+        }
+        <p class="login-help">¿Aún no tienes cuenta? Comunícate con el organizador del sorteo para obtener acceso.</p>
+      }
+    </section>
+  </div>
+}
+
+<main>
+  <section class="hero">
+    <div class="hero-copy">
+      <p class="eyebrow"><span class="live-dot"></span> SUEÑOS GRANDES, UN NÚMERO A LA VEZ</p>
+      <h1>La suerte<br />se siente <span>cerca.</span></h1>
+      <p class="hero-description">
+        Ese premio que imaginas puede estar a un número de distancia. Elige el tuyo y participa.
+      </p>
+      <a class="primary-button" href="#sorteos">Ver sorteos activos <span aria-hidden="true">↓</span></a>
+      <div class="hero-trust"><span aria-hidden="true">✳</span> Participa fácil, seguro y desde donde estés.</div>
+    </div>
+    <div class="hero-visual" aria-label="Ilustración de boletos de la suerte">
+      <div class="hero-orbit orbit-one"></div>
+      <div class="hero-orbit orbit-two"></div>
+      <div class="hero-spark spark-a">✳</div>
+      <div class="hero-spark spark-b">✦</div>
+      <div class="hero-ticket ticket-back"><span>UN POQUITO</span><strong>de</strong><small>BUENA SUERTE</small></div>
+      <div class="hero-ticket ticket-front"><span>TU NÚMERO</span><strong>27</strong><small>TE ESTÁ ESPERANDO</small></div>
+      <div class="hero-note">la emoción<br />empieza aquí <span>↙</span></div>
+    </div>
+    <div class="hero-index"><span>01</span> — 03</div>
+  </section>
+
+  <section id="sorteos" class="raffles-section">
+    <div class="section-topline">
+      <p class="eyebrow eyebrow-dark">UN MUNDO DE POSIBILIDADES</p>
+      <span class="availability-label"><span class="live-dot"></span> En juego ahora</span>
+    </div>
+    <div class="section-heading">
+      <div><h2>¿Cuál será <em>el tuyo?</em></h2><p>Elige tu premio favorito. La próxima historia puede ser la tuya.</p></div>
+      <a href="#como-funciona" class="subtle-link">Descubre cómo funciona <span>↗</span></a>
+    </div>
+
+    @if (loadingRaffles()) {
+      <div class="loading-state"><span class="spinner"></span><span>Buscando sorteos para ti…</span></div>
+    } @else if (raffleError()) {
+      <div class="message-card error-card" role="alert">
+        <div><strong>No pudimos cargar los sorteos</strong><p>{{ raffleError() }}</p></div>
+        <button class="outline-button" type="button" (click)="loadRaffles()">Intentar de nuevo</button>
+      </div>
+    } @else if (raffles().length === 0) {
+      <div class="message-card empty-card">
+        <span class="empty-star">✳</span>
+        <div><strong>Muy pronto habrá nuevas oportunidades.</strong><p>Vuelve a visitarnos para encontrar tu próximo sorteo.</p></div>
+      </div>
+    } @else {
+      <div class="raffle-grid">
+        @for (raffle of raffles(); track raffle.id; let index = $index) {
+          <article class="raffle-card">
+            <div class="raffle-image" [class.has-image]="raffle.prizeImageUrl">
+              @if (raffle.prizeImageUrl) {
+                <img [src]="raffle.prizeImageUrl" [alt]="'Premio de ' + raffle.name" loading="lazy" />
+              } @else {
+                <div class="art-fallback" [class.art-tone-1]="index % 3 === 1" [class.art-tone-2]="index % 3 === 2">
+                  <span class="art-number">{{ (index + 1).toString().padStart(2, '0') }}</span>
+                  <span class="art-spark">✳</span>
+                  <span class="art-caption">el premio<br />que imaginas</span>
+                </div>
+              }
+              <span class="image-tag"><span class="live-dot"></span> Sorteo activo</span>
+            </div>
+            <div class="raffle-content">
+              <h3>{{ raffle.name }}</h3>
+              <p class="raffle-description">{{ raffle.description || 'Elige tus números favoritos y participa por este premio.' }}</p>
+              <div class="raffle-facts">
+                <div><span>Por número</span><strong>{{ formatMoney(raffle.ticketPrice, raffle.currency) }}</strong></div>
+                <div class="available-fact"><span>Disponibles</span><strong>{{ raffle.availableTickets.toLocaleString('es-CO') }}</strong></div>
+              </div>
+              @let progress = salesProgress(raffle);
+              @if (progress !== null) {
+                <div class="sales-progress">
+                  <div class="sales-progress-label"><span>Boletos vendidos</span><strong>{{ progress.toLocaleString('es-CO', { maximumFractionDigits: 4 }) }}%</strong></div>
+                  <progress [value]="progress" max="100" [attr.aria-label]="'Porcentaje de boletos vendidos en ' + raffle.name"></progress>
+                </div>
+              } @else {
+                <p class="sales-progress-unavailable">Progreso de ventas no disponible.</p>
+              }
+              <button class="card-button" type="button" (click)="openRaffle(raffle)">
+                Elegir mis números <span aria-hidden="true">↗</span>
+              </button>
+            </div>
+          </article>
+        }
+      </div>
+    }
+  </section>
+
+  @if (activeRaffle(); as raffle) {
+    <section #raffleDetail class="detail-section" aria-labelledby="detail-title">
+      <button class="back-link" type="button" (click)="closeRaffle()">← Volver a los sorteos</button>
+      @if (reservation(); as receipt) {
+        <div class="success-panel">
+          <div class="success-icon">✓</div>
+          <p class="eyebrow eyebrow-dark">RESERVA CONFIRMADA</p>
+          <h2>¡Tus números están apartados!</h2>
+          <p class="success-copy">Guarda este código para identificar tu reserva. Recuerda completar el pago antes de que venza.</p>
+          <div class="order-code"><span>CÓDIGO DE RESERVA</span><strong>{{ receipt.orderCode }}</strong></div>
+          <div class="receipt-line"><span>Tus números</span><strong>{{ formatTicketList(receipt.ticketNumbers) }}</strong></div>
+          <div class="receipt-line"><span>Total</span><strong>{{ formatMoney(receipt.totalAmount, receipt.currency) }}</strong></div>
+          <div class="receipt-line"><span>Reserva válida hasta</span><strong>{{ formatDate(receipt.expiresAt) }}</strong></div>
+          <div class="checkout-box">
+            <p class="eyebrow eyebrow-dark">PAGO SEGURO CON WOMPI</p>
+            <div #checkoutHost class="checkout-host">
+              <span class="loading-state compact"><span class="spinner"></span><span>Preparando el pago…</span></span>
+            </div>
+            @if (checkoutError()) { <p class="inline-error" role="alert">{{ checkoutError() }}</p> }
+            <button class="status-button" type="button" [disabled]="checkingPayment()" (click)="refreshPaymentStatus()">
+              {{ checkingPayment() ? 'Consultando…' : 'Ya pagué, consultar estado' }}
+            </button>
+            @if (paymentStatus(); as status) {
+              <p class="payment-note" role="status">
+                Estado de la orden: <strong>{{ status.orderStatus }}</strong>
+                @if (status.paymentStatus) { · Pago: <strong>{{ status.paymentStatus }}</strong> }
+              </p>
+            }
+          </div>
+          <p class="payment-note">La reserva se confirmará cuando el pago sea recibido y verificado de forma segura.</p>
+          <button class="primary-button" type="button" (click)="closeRaffle()">Volver a los sorteos <span>→</span></button>
+        </div>
+      } @else {
+        <div class="detail-heading">
+          <div class="detail-copy">
+            <p class="eyebrow eyebrow-dark">TU PRÓXIMA GRAN HISTORIA</p>
+            <h2 id="detail-title">{{ raffle.name }}</h2>
+            <p>{{ raffle.description || 'Elige los números que más te gusten y participa por este premio.' }}</p>
+            <p class="detail-meta">Organiza {{ raffle.ownerFullName || 'Winticket' }} <span>·</span> Ventas hasta {{ formatDate(raffle.salesEndAt) }}</p>
+          </div>
+          <div class="price-sticker"><span>POR NÚMERO</span><strong>{{ formatMoney(raffle.ticketPrice, raffle.currency) }}</strong><i>✳</i></div>
+        </div>
+
+        @if (raffle.prizeImageUrl) {
+          <img class="detail-image" [src]="raffle.prizeImageUrl" [alt]="'Premio de ' + raffle.name" />
+        }
+
+        <div class="ticket-picker">
+          <div class="picker-heading">
+            <div><p class="eyebrow eyebrow-dark">ELIGE TUS FAVORITOS</p><h3>Escoge tus números</h3></div>
+            <span class="ticket-count">{{ totalAvailable().toLocaleString('es-CO') }} disponibles</span>
+          </div>
+          <section class="ticket-packages" aria-labelledby="ticket-packages-title">
+            <div>
+              <strong id="ticket-packages-title">Elige tu jugada</strong>
+              <span>Seleccionamos números disponibles al azar. Tú confirmas la reserva.</span>
+            </div>
+            <div class="ticket-package-actions">
+              @for (package of ticketPackages; track package.size) {
+                <button type="button" class="ticket-package"
+                  [class.recommended]="package.recommended"
+                  [disabled]="selectingPackage() || !packageAvailable(package.size)"
+                  (click)="selectRandomPackage(package.size)">
+                  @if (package.recommended) { <span class="package-badge">MÁS ELEGIDO</span> }
+                  <span class="package-name">{{ package.name }}</span>
+                  <strong>{{ package.size }} boletas</strong>
+                  <span class="package-message">{{ package.message }}</span>
+                  <b>{{ formatMoney(package.size * raffle.ticketPrice, raffle.currency) }}</b>
+                </button>
+              }
+            </div>
+          </section>
+          <form class="ticket-search" [formGroup]="ticketSearchForm" (ngSubmit)="searchTicket()">
+            <label for="ticket-number-search">¿Buscas un número específico?</label>
+            <div class="ticket-search-controls">
+              <input id="ticket-number-search" formControlName="ticketNumber" type="number" inputmode="numeric"
+                [min]="raffle.ticketStartNumber" [max]="raffle.ticketEndNumber" placeholder="Ej. 027"
+                (input)="clearTicketSearchResult()" />
+              <button type="submit" [disabled]="searchingTicket()">
+                {{ searchingTicket() ? 'Buscando…' : 'Buscar número' }} <span aria-hidden="true">⌕</span>
+              </button>
+            </div>
+            @if (ticketSearchMessage()) {
+              <p class="ticket-search-message" [class.search-error]="ticketSearchResult() === 'error'" role="status">
+                {{ ticketSearchMessage() }}
+              </p>
+            }
+          </form>
+          <div class="selected-ticket-panel selected-ticket-panel-top" aria-live="polite">
+            <div class="selected-ticket-heading">
+              <span class="eyebrow eyebrow-dark">BOLETAS SELECCIONADAS</span>
+              <div class="selected-ticket-heading-actions">
+                <button class="continue-selection-button" type="button"
+                  [disabled]="!selectedNumbers().length" (click)="continueToBuyerDetails()">
+                  Continuar con la compra →
+                </button>
+                <button class="clear-selection-button" type="button"
+                  [disabled]="!selectedNumbers().length" (click)="clearSelectedTickets()">
+                  Limpiar selección
+                </button>
+                <span class="selected-ticket-count">{{ selectedNumbers().length }}</span>
+              </div>
+            </div>
+            @if (selectedNumbers().length) {
+              <div class="selected-ticket-chips">
+                @for (number of selectedNumbers(); track number) {
+                  <button class="selected-ticket-chip" type="button" (click)="toggleTicket(number)"
+                    [class.search-match]="ticketSearchMatch() === number"
+                    [attr.aria-label]="'Quitar boleta ' + formatTicketNumber(number)">
+                    {{ formatTicketNumber(number) }} <span aria-hidden="true">×</span>
+                  </button>
+                }
+              </div>
+              <div class="selection-total">
+                <span>{{ selectedNumbers().length }} números seleccionados</span>
+                <strong>{{ formatMoney(selectedNumbers().length * raffle.ticketPrice, raffle.currency) }}</strong>
+              </div>
+            } @else {
+              <p class="selected-ticket-empty">Elige un número o selecciona un paquete para comenzar.</p>
+            }
+          </div>
+          @if (ticketError()) {
+            <div class="inline-error" role="alert">{{ ticketError() }} <button type="button" (click)="loadTicketPage()">Reintentar</button></div>
+          } @else if (loadingTickets()) {
+            <div class="loading-state compact"><span class="spinner"></span><span>Consultando números…</span></div>
+          } @else if (!ticketNumbers().length) {
+            <div class="message-card empty-card"><div><strong>Ya no quedan números en esta página.</strong><p>Vuelve a los sorteos para descubrir otras oportunidades.</p></div></div>
+          } @else {
+            <div #ticketGrid [class]="'ticket-grid ' + ticketGridClass(raffle)">
+              @for (number of ticketNumbers(); track number) {
+                <button class="ticket-number" [class.selected]="selectedNumbers().includes(number)"
+                  [class.search-match]="ticketSearchMatch() === number"
+                  [attr.aria-pressed]="selectedNumbers().includes(number)" type="button" (click)="toggleTicket(number)">
+                  {{ formatTicketNumber(number) }}
+                </button>
+              }
+            </div>
+            @if (totalPages() > 1) {
+              <div class="pagination">
+                <button type="button" [disabled]="ticketPage() === 0" (click)="changeTicketPage(-1)">← Anterior</button>
+                <span>Página {{ ticketPage() + 1 }} de {{ totalPages() }}</span>
+                <button type="button" [disabled]="ticketPage() + 1 >= totalPages()" (click)="changeTicketPage(1)">Siguiente →</button>
+              </div>
+            }
+          }
+        </div>
+
+        <form #purchaseForm class="buyer-form" [formGroup]="buyerForm" (ngSubmit)="submitReservation()">
+          <div class="form-intro"><p class="eyebrow eyebrow-dark">UN ÚLTIMO PASO</p><h3>Tus datos para reservar</h3><p>Los necesitamos para confirmar tus números.</p></div>
+          <div class="form-fields">
+            <label>Nombre completo
+              <input formControlName="fullName" autocomplete="name" placeholder="Tu nombre y apellido" />
+              @if (buyerForm.controls.fullName.touched && buyerForm.controls.fullName.invalid) {
+                <small class="field-error">Escribe tu nombre para continuar.</small>
+              }
+            </label>
+            <label>Teléfono
+              <input formControlName="phone" type="tel" autocomplete="tel" placeholder="+57 300 000 0000" />
+              @if (buyerForm.controls.phone.touched && buyerForm.controls.phone.invalid) {
+                <small class="field-error">Escribe un teléfono válido.</small>
+              }
+            </label>
+            <label class="email-field">Correo electrónico <span>(opcional)</span>
+              <input formControlName="email" type="email" autocomplete="email" placeholder="tu@correo.com" />
+              @if (buyerForm.controls.email.touched && buyerForm.controls.email.invalid) {
+                <small class="field-error">Revisa el formato del correo.</small>
+              }
+            </label>
+          </div>
+          @if (reservationError()) { <p class="inline-error" role="alert">{{ reservationError() }}</p> }
+          <button class="primary-button reserve-button" type="submit" [disabled]="reserving()">
+            {{ reserving() ? 'Apartando tus números…' : 'Reservar mis números' }} <span aria-hidden="true">→</span>
+          </button>
+          <p class="form-footnote">Al reservar, tus números quedan apartados temporalmente mientras completas el pago.
+            <a class="terms-link" href="/terminos.html" target="_blank" rel="noopener noreferrer">Ver términos y condiciones</a>.
+          </p>
+        </form>
+      }
+    </section>
+  }
+
+  <section id="como-funciona" class="how-section">
+    <div class="how-heading"><p class="eyebrow">SENCILLO COMO DEBE SER</p><h2>De la ilusión<br />a la realidad.</h2></div>
+    <div class="steps">
+      <article><span class="step-index">01</span><span class="step-icon">✳</span><h3>Encuentra tu sorteo</h3><p>Descubre premios que te hacen soñar y elige tu favorito.</p></article>
+      <article><span class="step-index">02</span><span class="step-icon">◌</span><h3>Elige tus números</h3><p>Selecciona tus favoritos y completa tus datos para reservar.</p></article>
+      <article><span class="step-index">03</span><span class="step-icon">↗</span><h3>¡Que comience la suerte!</h3><p>Completa el pago y ya estarás participando por el premio.</p></article>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <a class="brand footer-brand" href="#" (click)="closeRaffle()" aria-label="Winticket Online, inicio">
+    <img class="brand-logo-mark" src="/winticket-mark.png" alt="" />
+    <span class="brand-wordmark"><strong>WIN TICKET</strong><small>ONLINE.COM</small></span>
+  </a>
+  <p>La emoción de participar, con la confianza de hacerlo bien.</p>
+  <a class="footer-terms-link" href="/terminos.html" target="_blank" rel="noopener noreferrer">Términos y condiciones</a>
+  <a class="instagram-link" href="https://www.instagram.com/winticketonline/" target="_blank" rel="noopener noreferrer" aria-label="Instagram de Winticket: @winticketonline">
+    <svg class="instagram-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="3" y="3" width="18" height="18" rx="5" stroke="currentColor" stroke-width="1.8" />
+      <circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.8" />
+      <circle cx="17.5" cy="6.5" r="1" fill="currentColor" />
+    </svg>
+    <span>@winticketonline</span>
+  </a>
+  <a class="facebook-link" href="https://www.facebook.com/winticketonline" target="_blank" rel="noopener noreferrer" aria-label="Facebook de Winticket: @winticketonline">
+    <span class="facebook-icon" aria-hidden="true">f</span>
+    <span>@winticketonline</span>
+  </a>
+  <a class="youtube-link" href="https://www.youtube.com/@winticketonline" target="_blank" rel="noopener noreferrer" aria-label="Canal de YouTube de Winticket: @winticketonline">
+    <svg class="youtube-icon" viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="2.5" y="5" width="19" height="14" rx="4" fill="currentColor" />
+      <path d="M10 9v6l5-3-5-3Z" fill="#fff" />
+    </svg>
+    <span>@winticketonline</span>
+  </a>
+  <a class="tiktok-link" href="https://www.tiktok.com/@winticketonline" target="_blank" rel="noopener noreferrer" aria-label="TikTok de Winticket: @winticketonline">
+    <svg class="tiktok-icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M16.6 3c.4 2.2 1.7 3.5 3.9 3.7v3.2a9.1 9.1 0 0 1-4-.9v6.2a5.7 5.7 0 1 1-5.7-5.7c.4 0 .8 0 1.2.1v3.3a2.4 2.4 0 1 0 1.2 2.1V3h3.4Z" fill="currentColor" />
+    </svg>
+    <span>@winticketonline</span>
+  </a>
+  <span>© Winticket · Cada número, una posibilidad.</span>
+</footer>

@@ -18,6 +18,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -132,6 +133,23 @@ class TicketReservationServiceTest {
 				() -> service.reserve(4L, request(List.of(7, 7))));
 
 		verify(ticketRepository, never()).lockByRaffleIdAndNumbers(any(Long.class), anyList());
+	}
+
+	@Test
+	void allowsRandomPackageSizesAboveTheManualSelectionLimit() {
+		List<Integer> numbers = IntStream.rangeClosed(1, 10).boxed().toList();
+		List<Ticket> tickets = numbers.stream()
+				.map(number -> ticket(number.longValue(), number, TicketStatus.AVAILABLE))
+				.toList();
+		when(raffleRepository.findByIdForUpdate(4L)).thenReturn(Optional.of(raffle));
+		when(ticketRepository.lockByRaffleIdAndNumbers(4L, numbers)).thenReturn(tickets);
+		when(buyerRepository.save(any(Buyer.class))).thenAnswer(invocation -> invocation.getArgument(0));
+		when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+		ReservationResponse response = service.reserve(4L, request(numbers));
+
+		assertEquals(10, response.ticketNumbers().size());
+		verify(orderTicketRepository).saveAll(anyList());
 	}
 
 	@Test

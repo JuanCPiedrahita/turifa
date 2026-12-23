@@ -119,6 +119,43 @@ class WompiWebhookServiceTest {
 	}
 
 	@Test
+	void reconciledApprovalRecoversAvailableTicketsFromExpiredOrder() {
+		Order order = order();
+		order.setStatus(OrderStatus.EXPIRED);
+		order.setReservationExpiresAt(NOW.minusMinutes(1));
+		PaymentEvent paymentEvent = paymentEvent();
+		paymentEvent.setExternalEventId("reconciliation:wompi-transaction");
+		paymentEvent.setEventType("transaction.reconciled");
+		Ticket ticket = ticket(TicketStatus.AVAILABLE);
+		OrderTicket assignment = new OrderTicket();
+		assignment.setOrder(order);
+		assignment.setTicket(ticket);
+		assignment.setIsCurrent(false);
+		assignment.setReleasedAt(NOW);
+		when(wompiTransactionClient.findLatestByReference("order-reference"))
+				.thenReturn(Optional.of(snapshot("APPROVED", 250000)));
+		when(paymentEventRepository.insertIfAbsent(any(), any(), any(), any())).thenReturn(1);
+		when(paymentEventRepository.findByPaymentProviderAndExternalEventId(
+				"WOMPI", "reconciliation:wompi-transaction"))
+				.thenReturn(Optional.of(paymentEvent));
+		when(orderRepository.findByOrderCodeForUpdate("order-reference"))
+				.thenReturn(Optional.of(order));
+		when(paymentRepository.findByPaymentProviderAndProviderReference(
+				"WOMPI", "wompi-transaction")).thenReturn(Optional.empty());
+		when(paymentRepository.saveAndFlush(any(Payment.class)))
+				.thenAnswer(invocation -> invocation.getArgument(0));
+		when(orderTicketRepository.findReleasedByOrderId(55L))
+				.thenReturn(List.of(assignment));
+
+		assertEquals(true, service.reconcile("order-reference"));
+
+		assertEquals(OrderStatus.PAID, order.getStatus());
+		assertEquals(TicketStatus.SOLD, ticket.getStatus());
+		assertEquals(true, assignment.isCurrent());
+		verify(receiptNotificationService).enqueueForPaidOrder(order);
+	}
+
+	@Test
 	void amountMismatchIsRecordedAsFailedWithoutChangingOrderOrPayment() {
 		Order order = order();
 		PaymentEvent paymentEvent = paymentEvent();

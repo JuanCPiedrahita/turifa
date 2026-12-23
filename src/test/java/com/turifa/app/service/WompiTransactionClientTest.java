@@ -8,6 +8,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.math.BigInteger;
+import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
@@ -46,5 +47,29 @@ class WompiTransactionClientTest {
 				RestClient.builder(), "sandbox", "");
 
 		assertThrows(ResponseStatusException.class, () -> client.getTransaction("transaction-1"));
+	}
+
+	@Test
+	void findsLatestTransactionByOrderReference() {
+		RestClient.Builder builder = RestClient.builder();
+		MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+		WompiTransactionClient client = new WompiTransactionClient(builder, "sandbox", "private-test-key");
+		server.expect(requestTo(
+				"https://sandbox.wompi.co/v1/transactions?reference=order-1"))
+				.andExpect(method(HttpMethod.GET))
+				.andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer private-test-key"))
+				.andRespond(withSuccess("""
+						{"data":[
+						{"id":"transaction-old","reference":"order-1","status":"DECLINED",
+						"amount_in_cents":2500,"currency":"COP"},
+						{"id":"transaction-latest","reference":"order-1","status":"APPROVED",
+						"amount_in_cents":2500,"currency":"COP"}]}
+						""", MediaType.APPLICATION_JSON));
+
+		Optional<WompiTransactionSnapshot> transaction =
+				client.findLatestByReference("order-1");
+
+		assertEquals("transaction-latest", transaction.orElseThrow().id());
+		server.verify();
 	}
 }

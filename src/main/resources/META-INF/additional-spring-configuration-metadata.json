@@ -26,6 +26,36 @@
       "description": "Initial administrator password; provide through a protected environment variable."
     },
     {
+      "name": "app.security.google.enabled",
+      "type": "java.lang.Boolean",
+      "description": "Enables Google OAuth login for active client accounts."
+    },
+    {
+      "name": "app.security.google.client-id",
+      "type": "java.lang.String",
+      "description": "Google OAuth client ID; provide through a protected environment variable."
+    },
+    {
+      "name": "app.security.google.client-secret",
+      "type": "java.lang.String",
+      "description": "Google OAuth client secret; provide through a protected environment variable."
+    },
+    {
+      "name": "app.security.google.redirect-uri",
+      "type": "java.lang.String",
+      "description": "Google OAuth callback URI."
+    },
+    {
+      "name": "app.security.google.success-redirect-url",
+      "type": "java.lang.String",
+      "description": "URL used after a successful Google OAuth login."
+    },
+    {
+      "name": "app.security.google.failure-redirect-url",
+      "type": "java.lang.String",
+      "description": "URL used after a failed Google OAuth login."
+    },
+    {
       "name": "app.payment.wompi.events-secret",
       "type": "java.lang.String",
       "description": "Secret used to validate Wompi webhook event signatures."

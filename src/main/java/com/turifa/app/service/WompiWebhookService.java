@@ -108,6 +108,42 @@ public class WompiWebhookService {
 				persistAndProcess(envelope, verifiedTransaction, serializedPayload));
 	}
 
+	public boolean reconcile(String orderCode) {
+		Optional<WompiTransactionSnapshot> transaction = wompiTransactionClient
+				.findLatestByReference(orderCode);
+		if (transaction.isEmpty()) {
+			return false;
+		}
+		WompiTransactionSnapshot verified = transaction.get();
+		if (!orderCode.equals(verified.reference())) {
+			throw new ResponseStatusException(
+					HttpStatus.SERVICE_UNAVAILABLE,
+					"Wompi devolvió una transacción con una referencia diferente.");
+		}
+		String eventId = "reconciliation:" + verified.id();
+		Map<String, Object> auditPayload = new LinkedHashMap<>();
+		auditPayload.put("event", "transaction.reconciled");
+		auditPayload.put("transactionId", verified.id());
+		auditPayload.put("reference", verified.reference());
+		auditPayload.put("status", verified.status());
+		auditPayload.put("amountInCents", verified.amountInCents());
+		auditPayload.put("currency", verified.currency());
+		String serializedPayload = objectMapper.writeValueAsString(auditPayload);
+		transactionTemplate.executeWithoutResult(status -> {
+			paymentEventRepository.insertIfAbsent(
+					eventId,
+					"transaction.reconciled",
+					serializedPayload,
+					OffsetDateTime.now(clock));
+			PaymentEvent paymentEvent = paymentEventRepository
+					.findByPaymentProviderAndExternalEventId(PROVIDER, eventId)
+					.orElseThrow(() -> new IllegalStateException(
+							"El evento de conciliación Wompi no quedó persistido."));
+			processTransaction(paymentEvent, verified);
+		});
+		return true;
+	}
+
 	private void persistAndProcess(
 			EventEnvelope envelope,
 			WompiTransactionSnapshot transaction,
@@ -316,13 +352,30 @@ public class WompiWebhookService {
 			}
 			return;
 		}
-		if (!hasActiveReservation(order, now)) {
+		boolean recoveringExpiredOrder = !hasActiveReservation(order, now)
+				&& order.getStatus() == OrderStatus.EXPIRED;
+		if (!hasActiveReservation(order, now) && !recoveringExpiredOrder) {
 			markFailed(paymentEvent, "La orden ya no tiene una reserva vigente para completar el pago.");
 			return;
 		}
 
 		List<OrderTicket> assignments = orderTicketRepository.findCurrentByOrderId(order.getId());
-		if (assignments.isEmpty() || assignments.stream()
+		if (recoveringExpiredOrder) {
+			List<OrderTicket> releasedAssignments =
+					orderTicketRepository.findReleasedByOrderId(order.getId());
+			if (releasedAssignments.isEmpty()
+					|| releasedAssignments.stream().anyMatch(assignment ->
+							assignment.getTicket().getStatus() != TicketStatus.AVAILABLE)) {
+				markFailed(paymentEvent, "La orden venció y uno o más boletos ya no están disponibles.");
+				return;
+			}
+			for (OrderTicket assignment : releasedAssignments) {
+				assignment.setIsCurrent(true);
+				assignment.setReleasedAt(null);
+			}
+			assignments = releasedAssignments;
+		}
+		else if (assignments.isEmpty() || assignments.stream()
 				.anyMatch(assignment -> assignment.getTicket().getStatus() != TicketStatus.RESERVED)) {
 			markFailed(paymentEvent, "Los boletos de la orden no están todos reservados.");
 			return;

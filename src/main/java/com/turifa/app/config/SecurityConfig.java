@@ -1,5 +1,10 @@
 package com.turifa.app.config;
 
+import java.nio.charset.StandardCharsets;
+
+import jakarta.servlet.http.HttpServletResponse;
+
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -18,8 +23,7 @@ import org.springframework.security.web.context.HttpSessionSecurityContextReposi
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 
-import java.nio.charset.StandardCharsets;
-import jakarta.servlet.http.HttpServletResponse;
+import com.turifa.app.service.GoogleOAuth2UserService;
 
 @Configuration
 public class SecurityConfig {
@@ -47,12 +51,21 @@ public class SecurityConfig {
 	@Bean
 	SecurityFilterChain securityFilterChain(
 			HttpSecurity http,
-			SecurityContextRepository securityContextRepository) throws Exception {
-		return http
+			SecurityContextRepository securityContextRepository,
+			GoogleOAuth2UserService googleOAuth2UserService,
+			@Value("${app.security.google.enabled:false}") boolean googleLoginEnabled,
+			@Value("${app.security.google.success-redirect-url:/#admin}") String googleSuccessRedirectUrl,
+			@Value("${app.security.google.failure-redirect-url:/?google_login=failed#admin}") String googleFailureRedirectUrl)
+			throws Exception {
+		HttpSecurity configured = http
 				.authorizeHttpRequests(authorize -> authorize
 						.requestMatchers(
 								"/", "/index.html", "/styles.css", "/app.js",
-								"/images/**", "/raffle-images/**", "/favicon.ico")
+								"/images/**", "/raffle-images/**", "/favicon.ico", "/error")
+						.permitAll()
+						.requestMatchers("/oauth2/**", "/login/oauth2/**")
+						.permitAll()
+						.requestMatchers(HttpMethod.GET, "/terminos.html")
 						.permitAll()
 						.requestMatchers("/api/admin/**")
 						.hasRole("ADMIN")
@@ -64,13 +77,13 @@ public class SecurityConfig {
 						.permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/raffles/*/reservations")
 						.permitAll()
-						.requestMatchers(HttpMethod.POST, "/api/payments/wompi/orders/*/checkout")
-						.permitAll()
-						.requestMatchers(HttpMethod.GET, "/api/payments/wompi/orders/*/status")
+						.requestMatchers("/api/payments/**")
 						.permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/webhooks/wompi")
 						.permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/auth/login")
+						.permitAll()
+						.requestMatchers(HttpMethod.GET, "/api/auth/google/enabled")
 						.permitAll()
 						.requestMatchers("/api/auth/**")
 						.authenticated()
@@ -93,7 +106,15 @@ public class SecurityConfig {
 						.logoutUrl("/api/auth/logout")
 						.logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)))
 				.formLogin(formLogin -> formLogin.disable())
-				.httpBasic(httpBasic -> httpBasic.disable())
-				.build();
+				.httpBasic(httpBasic -> httpBasic.disable());
+		if (googleLoginEnabled) {
+			configured.oauth2Login(oauth2 -> oauth2
+					.userInfoEndpoint(userInfo -> userInfo.userService(googleOAuth2UserService))
+					.successHandler((request, response, authentication) ->
+							response.sendRedirect(googleSuccessRedirectUrl))
+					.failureHandler((request, response, exception) ->
+							response.sendRedirect(googleFailureRedirectUrl)));
+		}
+		return configured.build();
 	}
 }

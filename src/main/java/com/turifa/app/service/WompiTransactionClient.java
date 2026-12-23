@@ -3,6 +3,8 @@ package com.turifa.app.service;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.Map;
+import java.util.List;
+import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -47,7 +49,6 @@ public class WompiTransactionClient {
 					HttpStatus.SERVICE_UNAVAILABLE,
 					"La llave privada de Wompi no está configurada.");
 		}
-
 		try {
 			Map<String, Object> response = restClient.get()
 					.uri("/v1/transactions/{transactionId}", transactionId)
@@ -84,6 +85,49 @@ public class WompiTransactionClient {
 					"No se pudo verificar la transacción con Wompi.",
 					exception);
 		}
+	}
+
+	public Optional<WompiTransactionSnapshot> findLatestByReference(String reference) {
+		if (privateKey == null || privateKey.isBlank()) {
+			throw new ResponseStatusException(
+					HttpStatus.SERVICE_UNAVAILABLE,
+					"La llave privada de Wompi no está configurada.");
+		}
+		try {
+			Map<String, Object> response = restClient.get()
+					.uri(uriBuilder -> uriBuilder
+							.path("/v1/transactions")
+							.queryParam("reference", reference)
+							.build())
+					.header(HttpHeaders.AUTHORIZATION, "Bearer " + privateKey)
+					.retrieve()
+					.body(new ParameterizedTypeReference<>() {
+					});
+			if (response == null || !(response.get("data") instanceof List<?> transactions)) {
+				throw new ResponseStatusException(
+						HttpStatus.SERVICE_UNAVAILABLE,
+						"Wompi devolvió una respuesta de transacciones no válida.");
+			}
+			return transactions.stream()
+					.filter(Map.class::isInstance)
+					.map(value -> (Map<?, ?>) value)
+					.map(this::parseTransaction)
+					.reduce((first, second) -> second);
+		} catch (RestClientException exception) {
+			throw new ResponseStatusException(
+					HttpStatus.SERVICE_UNAVAILABLE,
+					"No se pudieron consultar las transacciones con Wompi.",
+					exception);
+		}
+	}
+
+	private WompiTransactionSnapshot parseTransaction(Map<?, ?> data) {
+		String id = requiredString(data, "id");
+		String reference = requiredString(data, "reference");
+		String status = requiredString(data, "status");
+		String currency = requiredString(data, "currency");
+		BigInteger amountInCents = requiredAmount(data.get("amount_in_cents"));
+		return new WompiTransactionSnapshot(id, reference, status, amountInCents, currency);
 	}
 
 	private Map<?, ?> asMap(Object value) {

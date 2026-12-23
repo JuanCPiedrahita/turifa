@@ -86,6 +86,18 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 			@Param("now") OffsetDateTime now,
 			@Param("statuses") List<OrderStatus> statuses);
 
+	@Query("""
+			select o.orderCode from Order o
+			where o.status in :statuses
+			  and o.reservationExpiresAt is not null
+			  and o.reservationExpiresAt > :since
+			order by o.createdAt desc
+			""")
+	List<String> findRecentPaymentReconciliationCodes(
+			@Param("since") OffsetDateTime since,
+			@Param("statuses") List<OrderStatus> statuses,
+			Pageable pageable);
+
 	interface SellerCommissionProjection {
 		Long getSellerId();
 		String getSellerName();

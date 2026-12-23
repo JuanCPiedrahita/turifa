@@ -78,6 +78,22 @@ public class RaffleImageStorage {
 		return imagePath;
 	}
 
+	public boolean delete(String imageUrl) {
+		String prefix = "/raffle-images/";
+		if (imageUrl == null || !imageUrl.startsWith(prefix)) {
+			return false;
+		}
+		Path imagePath = directory.resolve(imageUrl.substring(prefix.length())).normalize();
+		if (!imagePath.startsWith(directory)) {
+			throw new IllegalStateException("La ruta de almacenamiento de la imagen no es válida.");
+		}
+		try {
+			return Files.deleteIfExists(imagePath);
+		} catch (IOException exception) {
+			throw new IllegalStateException("No se pudo eliminar la imagen del sorteo.", exception);
+		}
+	}
+
 	private String validateImage(byte[] imageBytes, String contentType) {
 		String expectedFormat = switch (contentType == null
 				? ""

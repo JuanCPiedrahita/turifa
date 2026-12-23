@@ -58,6 +58,12 @@ public class AdminController {
 		return ResponseEntity.noContent().build();
 	}
 
+	@DeleteMapping("/{raffleId}/image")
+	public ResponseEntity<Void> deleteRaffleImage(@PathVariable Long raffleId) {
+		raffleImageService.deleteForAdmin(raffleId);
+		return ResponseEntity.noContent().build();
+	}
+
 	@PostMapping
 	public ResponseEntity<RaffleAdminResponse> createRaffle(
 			@Valid @RequestBody RaffleAdminRequest request,

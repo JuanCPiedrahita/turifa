@@ -59,6 +59,13 @@ public class RaffleController {
 		return raffleService.listAvailableTickets(raffleId, page, size);
 	}
 
+	@GetMapping("/{raffleId}/tickets/random")
+	public List<Integer> randomAvailableTickets(
+			@PathVariable Long raffleId,
+			@RequestParam int count) {
+		return raffleService.findRandomAvailableTicketNumbers(raffleId, count);
+	}
+
 	@PostMapping("/{raffleId}/reservations")
 	public ResponseEntity<ReservationResponse> reserveTickets(
 			@PathVariable Long raffleId,

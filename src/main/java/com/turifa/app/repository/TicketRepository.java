@@ -57,4 +57,16 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
 			Long raffleId,
 			TicketStatus status,
 			Integer ticketNumber);
+
+	@Query(value = """
+			select ticket_number
+			from turifa.tickets
+			where raffle_id = :raffleId
+			  and status = 'AVAILABLE'
+			order by random()
+			limit :count
+			""", nativeQuery = true)
+	List<Integer> findRandomAvailableTicketNumbers(
+			@Param("raffleId") Long raffleId,
+			@Param("count") int count);
 }

@@ -1,0 +1,222 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Creates the Winticket Spring Boot EC2 instance in an existing private subnet.",
+  "Parameters": {
+    "VpcId": {
+      "Type": "AWS::EC2::VPC::Id",
+      "Description": "VPC that contains the private subnet."
+    },
+    "SubnetId": {
+      "Type": "AWS::EC2::Subnet::Id",
+      "Description": "Private subnet for the backend instance."
+    },
+    "SecurityGroupId": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "^$|^sg-[0-9a-f]+$",
+      "Description": "Existing EC2 security group ID. Leave empty to create winticket-ec2-sg."
+    },
+    "InstanceName": {
+      "Type": "String",
+      "Default": "winticket-backend",
+      "AllowedPattern": "^.{1,128}$",
+      "Description": "Name tag for the EC2 instance."
+    },
+    "InstanceType": {
+      "Type": "String",
+      "Default": "t3.small",
+      "AllowedValues": [
+        "t3.micro",
+        "t3.small",
+        "t3.medium"
+      ],
+      "Description": "EC2 instance type."
+    },
+    "RootVolumeSize": {
+      "Type": "Number",
+      "Default": 20,
+      "MinValue": 20,
+      "MaxValue": 100,
+      "Description": "Root EBS volume size in GiB."
+    },
+    "AmazonLinux2023Ami": {
+      "Type": "AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>",
+      "Default": "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64",
+      "Description": "Latest Amazon Linux 2023 x86_64 AMI."
+    }
+  },
+  "Conditions": {
+    "CreateSecurityGroup": {
+      "Fn::Equals": [
+        {
+          "Ref": "SecurityGroupId"
+        },
+        ""
+      ]
+    }
+  },
+  "Resources": {
+    "WinticketEC2SecurityGroup": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Condition": "CreateSecurityGroup",
+      "Properties": {
+        "GroupDescription": "Winticket backend EC2 security group",
+        "VpcId": {
+          "Ref": "VpcId"
+        },
+        "SecurityGroupEgress": [
+          {
+            "IpProtocol": "-1",
+            "CidrIp": "0.0.0.0/0"
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": "winticket-ec2-sg"
+          }
+        ]
+      }
+    },
+    "WinticketEC2Role": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ec2.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": "WinticketEC2SSMRole"
+          }
+        ]
+      }
+    },
+    "WinticketEC2InstanceProfile": {
+      "Type": "AWS::IAM::InstanceProfile",
+      "Properties": {
+        "Roles": [
+          {
+            "Ref": "WinticketEC2Role"
+          }
+        ]
+      }
+    },
+    "WinticketBackendInstance": {
+      "Type": "AWS::EC2::Instance",
+      "Properties": {
+        "ImageId": {
+          "Ref": "AmazonLinux2023Ami"
+        },
+        "InstanceType": {
+          "Ref": "InstanceType"
+        },
+        "IamInstanceProfile": {
+          "Ref": "WinticketEC2InstanceProfile"
+        },
+        "DisableApiTermination": false,
+        "Monitoring": false,
+        "CreditSpecification": {
+          "CPUCredits": "standard"
+        },
+        "NetworkInterfaces": [
+          {
+            "AssociatePublicIpAddress": false,
+            "DeleteOnTermination": true,
+            "DeviceIndex": "0",
+            "SubnetId": {
+              "Ref": "SubnetId"
+            },
+            "GroupSet": {
+              "Fn::If": [
+                "CreateSecurityGroup",
+                [
+                  {
+                    "Ref": "WinticketEC2SecurityGroup"
+                  }
+                ],
+                [
+                  {
+                    "Ref": "SecurityGroupId"
+                  }
+                ]
+              ]
+            }
+          }
+        ],
+        "BlockDeviceMappings": [
+          {
+            "DeviceName": "/dev/xvda",
+            "Ebs": {
+              "DeleteOnTermination": true,
+              "Encrypted": true,
+              "VolumeSize": {
+                "Ref": "RootVolumeSize"
+              },
+              "VolumeType": "gp3"
+            }
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": {
+              "Ref": "InstanceName"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "Outputs": {
+    "InstanceId": {
+      "Description": "EC2 instance ID.",
+      "Value": {
+        "Ref": "WinticketBackendInstance"
+      }
+    },
+    "PrivateIpAddress": {
+      "Description": "Private IP address of the backend instance.",
+      "Value": {
+        "Fn::GetAtt": [
+          "WinticketBackendInstance",
+          "PrivateIp"
+        ]
+      }
+    },
+    "SecurityGroupId": {
+      "Description": "Security group attached to the backend instance.",
+      "Value": {
+        "Fn::If": [
+          "CreateSecurityGroup",
+          {
+            "Ref": "WinticketEC2SecurityGroup"
+          },
+          {
+            "Ref": "SecurityGroupId"
+          }
+        ]
+      }
+    },
+    "SessionManagerCommand": {
+      "Description": "AWS CLI command to open Session Manager.",
+      "Value": {
+        "Fn::Sub": "aws ssm start-session --target ${WinticketBackendInstance}"
+      }
+    }
+  }
+}

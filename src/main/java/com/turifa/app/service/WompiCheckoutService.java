@@ -1,6 +1,7 @@
 package com.turifa.app.service;
 
 import java.math.BigInteger;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -101,7 +102,7 @@ public class WompiCheckoutService {
 				order.getOrderCode(),
 				signature,
 				expirationTime,
-				blankToNull(redirectUrl),
+				checkoutRedirectUrl(),
 				order.getBuyer().getEmail(),
 				order.getBuyer().getFullName());
 	}
@@ -152,7 +153,25 @@ public class WompiCheckoutService {
 		}
 	}
 
-	private String blankToNull(String value) {
-		return value == null || value.isBlank() ? null : value;
+	private String checkoutRedirectUrl() {
+		if (redirectUrl == null || redirectUrl.isBlank()) {
+			return null;
+		}
+		URI uri;
+		try {
+			uri = URI.create(redirectUrl);
+		} catch (IllegalArgumentException exception) {
+			throw new ResponseStatusException(
+					HttpStatus.SERVICE_UNAVAILABLE,
+					"La URL de retorno de Wompi no es válida.",
+					exception);
+		}
+		if (uri.getHost() == null) {
+			throw new ResponseStatusException(
+					HttpStatus.SERVICE_UNAVAILABLE,
+					"La URL de retorno de Wompi debe ser absoluta.");
+		}
+		// Wompi blocks HTTP redirect URLs (including localhost and private LAN hosts).
+		return "https".equalsIgnoreCase(uri.getScheme()) ? redirectUrl : null;
 	}
 }

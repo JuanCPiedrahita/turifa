@@ -1,6 +1,7 @@
 package com.turifa.app.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -76,6 +77,36 @@ class WompiCheckoutServiceTest {
 		assertEquals("2026-12-06T19:15:00.000Z", checkout.expirationTime());
 		assertEquals(expectedSignature, checkout.integritySignature());
 		assertEquals("ada@example.test", checkout.customerEmail());
+	}
+
+	@Test
+	void omitsHttpRedirectUrlBecauseWompiRejectsLocalCheckoutRedirects() {
+		WompiCheckoutService localService = new WompiCheckoutService(
+				orderRepository,
+				paymentRepository,
+				Clock.fixed(NOW.toInstant(), ZoneOffset.UTC),
+				"sandbox",
+				"pub_test_example",
+				INTEGRITY_SECRET,
+				"http://192.168.1.6:4200/");
+
+		assertNull(localService.prepareCheckout(ORDER_CODE).redirectUrl());
+	}
+
+	@Test
+	void includesConfiguredHttpsRedirectUrl() {
+		WompiCheckoutService productionService = new WompiCheckoutService(
+				orderRepository,
+				paymentRepository,
+				Clock.fixed(NOW.toInstant(), ZoneOffset.UTC),
+				"sandbox",
+				"pub_test_example",
+				INTEGRITY_SECRET,
+				"https://winticketonline.com/");
+
+		assertEquals(
+				"https://winticketonline.com/",
+				productionService.prepareCheckout(ORDER_CODE).redirectUrl());
 	}
 
 	@Test

@@ -18,6 +18,7 @@ import com.turifa.app.enums.RaffleStatus;
 import com.turifa.app.enums.TicketStatus;
 import com.turifa.app.exception.BadRequestException;
 import com.turifa.app.exception.NotFoundException;
+import com.turifa.app.exception.ReservationConflictException;
 import com.turifa.app.model.Raffle;
 import com.turifa.app.model.User;
 import com.turifa.app.repository.RaffleRepository;
@@ -110,6 +111,24 @@ public class RaffleService {
 		return listAvailableTickets(raffleId, page, pageSize);
 	}
 
+	@Transactional(readOnly = true)
+	public List<Integer> findRandomAvailableTicketNumbers(Long raffleId, int count) {
+		if (count != 10 && count != 20 && count != 50) {
+			throw new BadRequestException("Solo se permiten paquetes de 10, 20 o 50 boletos.");
+		}
+
+		OffsetDateTime now = OffsetDateTime.now(clock);
+		Raffle raffle = raffleRepository
+				.findCurrentlyOnSaleById(raffleId, RaffleStatus.ACTIVE, now)
+				.orElseThrow(() -> new NotFoundException("Sorteo no encontrado o no disponible."));
+		List<Integer> ticketNumbers = ticketRepository.findRandomAvailableTicketNumbers(raffleId, count);
+		if (ticketNumbers.size() < count) {
+			throw new ReservationConflictException(
+					"No hay suficientes boletos disponibles para este paquete.");
+		}
+		return ticketNumbers;
+	}
+
 	private Map<Long, User> findOwners(List<Raffle> raffles) {
 		List<Long> ownerIds = raffles.stream()
 				.map(raffle -> raffle.getCreatedBy())
@@ -127,6 +146,8 @@ public class RaffleService {
 	private RaffleResponse toResponse(Raffle raffle, User owner) {
 		long availableTickets = ticketRepository.countByRaffle_IdAndStatus(
 				raffle.getId(), TicketStatus.AVAILABLE);
+		long soldTickets = ticketRepository.countByRaffle_IdAndStatus(
+				raffle.getId(), TicketStatus.SOLD);
 		return new RaffleResponse(
 				raffle.getId(),
 				raffle.getName(),
@@ -139,6 +160,7 @@ public class RaffleService {
 				raffle.getSalesStartAt(),
 				raffle.getSalesEndAt(),
 				availableTickets,
+				soldTickets,
 				owner == null ? null : owner.getFullName(),
 				raffle.getPrizeImageUrl());
 	}
