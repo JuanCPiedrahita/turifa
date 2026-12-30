@@ -1,5 +1,6 @@
 package com.turifa.app.repository;
 
+import java.time.OffsetDateTime;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -14,6 +15,8 @@ import jakarta.persistence.LockModeType;
 public interface PasswordResetTokenRepository extends JpaRepository<PasswordResetToken, Long> {
 
 	void deleteByUser_Id(Long userId);
+
+	boolean existsByUser_IdAndExpiresAtAfter(Long userId, OffsetDateTime expiresAt);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("""

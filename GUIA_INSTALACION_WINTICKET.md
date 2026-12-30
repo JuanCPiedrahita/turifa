@@ -236,6 +236,12 @@ Se espera HTTP 200; `{"enabled":false}` solo indica que Google está desactivado
 
 Si hay un fallo tras desplegar, un operador puede restaurar el JAR anterior guardado en `/opt/winticket/app.jar.anterior` y reiniciar el servicio, siempre que sea compatible con el esquema actual. Una reversión del JAR **no revierte migraciones**: evalúa compatibilidad y respaldos antes de actuar. No borres datos para resolver un fallo de arranque.
 
+### 6.6 Protección y alertas
+
+- La aplicación limita por IP el login, la recuperación de contraseña y las reservas (respuesta 429). Los contadores viven en memoria de cada instancia.
+- **Pendiente antes de crecer: AWS WAF** (tiene costo mensual; se aplazó). Además, el ALB acepta conexiones directas, que evitan CloudFront y permiten falsear la IP. Al configurar el webhook de producción de Wompi, considera apuntarlo al dominio principal y limitar el security group del ALB a la lista de prefijos de CloudFront.
+- Alarmas de CloudWatch `winticket-*` notifican al tema SNS `winticket-alertas`; requiere una suscripción de correo confirmada.
+
 ## 7. Compilar y publicar Angular
 
 ### 7.1 Build local

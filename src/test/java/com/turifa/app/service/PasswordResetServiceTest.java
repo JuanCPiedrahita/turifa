@@ -78,6 +78,19 @@ class PasswordResetServiceTest {
 	}
 
 	@Test
+	void repeatedRequestWithinCooldownSendsNoEmail() {
+		when(emailSender.isConfigured()).thenReturn(true);
+		when(userRepository.findByEmailIgnoreCase("client@example.com")).thenReturn(Optional.of(user()));
+		when(tokenRepository.existsByUser_IdAndExpiresAtAfter(org.mockito.ArgumentMatchers.eq(7L),
+				any(OffsetDateTime.class))).thenReturn(true);
+
+		service.requestReset(new PasswordResetRequest("client@example.com"));
+
+		verify(tokenRepository, never()).save(any(PasswordResetToken.class));
+		verify(emailSender, never()).send(anyString(), anyString(), anyString());
+	}
+
+	@Test
 	void unknownEmailDoesNotCreateAToken() {
 		when(emailSender.isConfigured()).thenReturn(true);
 		when(userRepository.findByEmailIgnoreCase("unknown@example.com")).thenReturn(Optional.empty());

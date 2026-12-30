@@ -29,6 +29,7 @@ public class PasswordResetService {
 	private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 	private static final int TOKEN_BYTES = 32;
 	private static final int TOKEN_LIFETIME_MINUTES = 30;
+	private static final int RESEND_COOLDOWN_MINUTES = 2;
 
 	private final UserRepository userRepository;
 	private final PasswordResetTokenRepository tokenRepository;
@@ -78,6 +79,12 @@ public class PasswordResetService {
 	}
 
 	private void sendResetLink(User user) {
+		// Avoids flooding a mailbox; the answer to the caller stays the same.
+		OffsetDateTime recentlyIssued = OffsetDateTime.now(ZoneOffset.UTC)
+				.plusMinutes(TOKEN_LIFETIME_MINUTES - RESEND_COOLDOWN_MINUTES);
+		if (tokenRepository.existsByUser_IdAndExpiresAtAfter(user.getId(), recentlyIssued)) {
+			return;
+		}
 		String rawToken = generateToken();
 		tokenRepository.deleteByUser_Id(user.getId());
 
