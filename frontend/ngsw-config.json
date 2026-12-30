@@ -5,7 +5,9 @@
     "/**",
     "!/oauth2/**",
     "!/login/oauth2/**",
-    "!/terminos.html"
+    "!/terminos.html",
+    "!/admin",
+    "!/admin/**"
   ],
   "assetGroups": [
     {
