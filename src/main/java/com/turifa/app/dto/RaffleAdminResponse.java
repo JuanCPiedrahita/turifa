@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
 import com.turifa.app.enums.RaffleStatus;
+import com.turifa.app.enums.TicketSalesMode;
 
 public record RaffleAdminResponse(
 		Long id,
@@ -13,6 +14,7 @@ public record RaffleAdminResponse(
 		Integer ticketEndNumber,
 		BigDecimal ticketPrice,
 		Integer maxTicketsPerOrder,
+		Integer minimumTicketsPerOrder,
 		Integer reservationMinutes,
 		BigDecimal sellerCommissionPercent,
 		String currency,
@@ -25,5 +27,6 @@ public record RaffleAdminResponse(
 		OffsetDateTime updatedAt,
 		String ownerFullName,
 		String ownerEmail,
-		String prizeImageUrl) {
+		String prizeImageUrl,
+		TicketSalesMode ticketSalesMode) {
 }

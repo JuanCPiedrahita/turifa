@@ -80,11 +80,20 @@
 					<label class="field field-wide">Correo electrónico<input name="email" type="email" autocomplete="username" required maxlength="254" placeholder="tu@correo.com"></label>
 					<label class="field field-wide">Contraseña<input name="password" type="password" autocomplete="current-password" required maxlength="72" placeholder="Tu contraseña"></label>
 					<button class="button button-dark field-wide" type="submit">Iniciar sesión <span aria-hidden="true">→</span></button>
+					<button id="password-reset-request-button" class="text-button field-wide" type="button">Enviar enlace para recuperar mi contraseña</button>
+					<p id="password-reset-request-status" class="form-error field-wide" role="status" aria-live="polite"></p>
 					<div id="google-login-options" class="google-login-options field-wide" hidden>
 						<a class="button button-outline" href="/oauth2/authorization/google">Continuar como cliente con Google</a>
 						<p>Si es tu primera vez, crearemos tu cuenta cliente con el correo verificado de Google.</p>
 					</div>
 					<p id="login-error" class="form-error field-wide" role="alert"></p>
+				</form>
+				<form id="password-reset-form" class="form-grid field-wide" hidden>
+					<label class="field field-wide">Nueva contraseña<input name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="72"></label>
+					<label class="field field-wide">Confirma la nueva contraseña<input name="confirm-password" type="password" autocomplete="new-password" required maxlength="72"></label>
+					<button class="button button-dark field-wide" type="submit">Guardar contraseña</button>
+					<p id="password-reset-error" class="form-error field-wide" role="alert"></p>
+					<button id="password-reset-back-button" class="text-button field-wide" type="button">Volver al inicio de sesión</button>
 				</form>
 			</div>
 			<div id="admin-panel" class="admin-panel" hidden>
@@ -131,6 +140,10 @@
 						<label class="field">Precio por boleto<input name="ticketPrice" type="number" min="0.01" step="0.01" required placeholder="10000"></label>
 						<label class="field">Moneda<input name="currency" type="text" minlength="3" maxlength="3" pattern="[A-Za-z]{3}" required value="COP"></label>
 						<label class="field">Máximo por orden<input name="maxTicketsPerOrder" type="number" min="1" required value="5"></label>
+						<label class="field">Mínimo de boletas por compra<input name="minimumTicketsPerOrder" type="number" min="1" required value="1"></label>
+						<label class="field">Forma de venta<select name="ticketSalesMode" required>
+							<option value="BOTH">Paquetes y boletas individuales</option><option value="PACKAGES">Solo paquetes</option><option value="INDIVIDUAL">Solo boletas individuales</option>
+						</select></label>
 						<label class="field">Minutos de reserva<input name="reservationMinutes" type="number" min="1" required value="15"></label>
 						<label class="field">Comisión vendedor (%)<input name="sellerCommissionPercent" type="number" min="0" max="100" step="0.01" required value="0"></label>
 						<label class="field field-wide">Imagen del premio (archivo JPEG o PNG)

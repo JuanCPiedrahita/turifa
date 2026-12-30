@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.turifa.app.dto.AvailableTicketsResponse;
 import com.turifa.app.dto.RaffleResponse;
 import com.turifa.app.enums.RaffleStatus;
+import com.turifa.app.enums.TicketSalesMode;
 import com.turifa.app.enums.TicketStatus;
 import com.turifa.app.exception.BadRequestException;
 import com.turifa.app.exception.NotFoundException;
@@ -113,7 +114,7 @@ public class RaffleService {
 
 	@Transactional(readOnly = true)
 	public List<Integer> findRandomAvailableTicketNumbers(Long raffleId, int count) {
-		if (count != 10 && count != 20 && count != 50) {
+		if (!TicketSalesMode.isPackageSize(count)) {
 			throw new BadRequestException("Solo se permiten paquetes de 10, 20 o 50 boletos.");
 		}
 
@@ -121,6 +122,9 @@ public class RaffleService {
 		Raffle raffle = raffleRepository
 				.findCurrentlyOnSaleById(raffleId, RaffleStatus.ACTIVE, now)
 				.orElseThrow(() -> new NotFoundException("Sorteo no encontrado o no disponible."));
+		if (!raffle.getTicketSalesMode().allowsPackages()) {
+			throw new BadRequestException("Este sorteo solo vende boletas individuales.");
+		}
 		List<Integer> ticketNumbers = ticketRepository.findRandomAvailableTicketNumbers(raffleId, count);
 		if (ticketNumbers.size() < count) {
 			throw new ReservationConflictException(
@@ -156,12 +160,14 @@ public class RaffleService {
 				raffle.getTicketEndNumber(),
 				raffle.getTicketPrice(),
 				raffle.getMaxTicketsPerOrder(),
+				raffle.getMinimumTicketsPerOrder(),
 				raffle.getCurrency(),
 				raffle.getSalesStartAt(),
 				raffle.getSalesEndAt(),
 				availableTickets,
 				soldTickets,
 				owner == null ? null : owner.getFullName(),
-				raffle.getPrizeImageUrl());
+				raffle.getPrizeImageUrl(),
+				raffle.getTicketSalesMode());
 	}
 }

@@ -504,6 +504,8 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .google-login-button { min-height: 47px; display: inline-flex; align-items: center; justify-content: center; padding: 0 14px; border: 1px solid #d9cedd; border-radius: 8px; background: #fff; color: #503c60; font-size: 11px; font-weight: 700; text-decoration: none; transition: border-color .16s ease, background .16s ease; }
 .google-login-button:hover { border-color: #b8a8c0; background: #faf7fb; }
 .login-help { margin: 18px 0 0; padding-top: 15px; border-top: 1px solid #f0e9f1; color: #8b8091; font-size: 10px; line-height: 1.65; text-align: center; }
+.login-reset-link { display: block; margin: 15px auto 0; padding: 4px; border: 0; background: transparent; color: #6828b6; font-size: 11px; font-weight: 700; cursor: pointer; }
+.login-notice { margin: 12px 0 0; padding: 11px 12px; border: 1px solid #b9e6ce; border-radius: 7px; background: #effaf4; color: #23734e; font-size: 11px; line-height: 1.5; }
 .account-heading { display: flex; align-items: center; gap: 14px; padding: 8px 35px 24px 0; border-bottom: 1px solid #f0e8f1; }
 .account-avatar-large { width: 52px; height: 52px; flex: 0 0 auto; background: linear-gradient(145deg, #ffdb70, #ff94a3); color: #652955; font-size: 21px; }
 .account-heading h2 { font-size: 23px; }
@@ -702,6 +704,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline-color: #1bc
 .login-submit { background: #0b3b5d; }
 .login-submit:hover:not(:disabled) { background: #116f89; }
 .login-submit span { color: #f5c84a; }
+.login-reset-link { color: #0b7180; }
 .google-login-options > span, .login-help { color: #6d8494; }
 .google-login-button { border-color: #cbdde7; color: #264d66; }
 .google-login-button:hover { border-color: #17b4c1; background: #f0fafb; }

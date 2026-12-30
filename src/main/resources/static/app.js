@@ -17,7 +17,9 @@ let ordersPage = 0;
 let returnToRaffleForm = false;
 let returnToClientForm = false;
 let selectedTickets = new Set();
+let favoriteTicket = null;
 let toastTimer;
+let passwordResetToken = null;
 
 const statusNames = {
 	DRAFT: 'Borrador',
@@ -170,6 +172,7 @@ async function openRaffle(raffleId) {
 		activeRaffle = await api(`/api/raffles/${raffleId}`);
 		ticketPage = 0;
 		selectedTickets = new Set();
+		favoriteTicket = null;
 		renderRaffleDetail();
 		detailSection.hidden = false;
 		detailSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -192,8 +195,9 @@ function renderRaffleDetail() {
 			? `<img class="detail-prize-image" src="${escapeHtml(activeRaffle.prizeImageUrl)}" alt="Premio de ${escapeHtml(activeRaffle.name)}">`
 			: ''}
 		<div class="ticket-area">
-			<div class="ticket-toolbar"><h3>Escoge tus números</h3><span id="available-count"></span></div>
-			<div class="ticket-packages">
+			<div class="ticket-toolbar"><h3>${activeRaffle.ticketSalesMode === 'PACKAGES' ? 'Escoge tu paquete' : 'Escoge tus números'}</h3><span id="available-count"></span></div>
+			<p class="terms-note">Compra mínima: ${Number(activeRaffle.minimumTicketsPerOrder || 1)} boletas.</p>
+			<div class="ticket-packages"${activeRaffle.ticketSalesMode === 'INDIVIDUAL' ? ' hidden style="display:none"' : ''}>
 				<div><strong>Elige tu jugada</strong><span>Seleccionamos números disponibles al azar. Tú confirmas la reserva.</span></div>
 				<div class="ticket-package-actions">
 					${[
@@ -211,6 +215,17 @@ function renderRaffleDetail() {
 					`).join('')}
 				</div>
 			</div>
+			<form id="ticket-search-form" class="number-search">
+				<label for="ticket-number-search">${activeRaffle.ticketSalesMode === 'PACKAGES' ? 'Busca un número para incluirlo en tu paquete' : '¿Buscas un número específico?'}</label>
+				<div class="number-search-controls">
+					<input id="ticket-number-search" name="ticketNumber" type="text" inputmode="numeric" required pattern="[0-9]*" autocomplete="off"
+						maxlength="${formatTicketNumber(activeRaffle.ticketEndNumber).length}"
+						placeholder="${'0'.repeat(formatTicketNumber(activeRaffle.ticketEndNumber).length)}"
+						style="width: calc(${formatTicketNumber(activeRaffle.ticketEndNumber).length}ch + 48px)">
+					<button class="button button-dark" type="submit">Buscar número</button>
+				</div>
+				<p id="ticket-search-message" class="terms-note" role="status"></p>
+			</form>
 			<div class="selected-ticket-panel selected-ticket-panel-top">
 				<div class="selection-summary">
 					<p><strong>Boletas seleccionadas:</strong> <span id="selection-count">0</span></p>
@@ -220,6 +235,7 @@ function renderRaffleDetail() {
 					</div>
 				</div>
 				<div id="selected-ticket-chips" class="selected-ticket-chips"></div>
+				<p id="minimum-warning" class="form-error" role="status"></p>
 			</div>
 			<div id="ticket-grid" class="ticket-grid"><div class="loading-card"><span class="spinner"></span> Consultando números…</div></div>
 			<div id="ticket-pagination" class="ticket-pagination"></div>
@@ -233,6 +249,10 @@ function renderRaffleDetail() {
 			<p id="reservation-error" class="form-error field-wide" role="alert"></p>
 			<button class="button button-dark field-wide" type="submit">${isSellerUser() ? 'Registrar venta y reservar' : 'Reservar mis números'} <span aria-hidden="true">→</span></button>
 		</form>`;
+	detailContent.querySelector('#ticket-search-form').addEventListener('submit', searchTicketNumber);
+	detailContent.querySelector('#ticket-number-search').addEventListener('input', event => {
+		event.target.value = event.target.value.replace(/\D/g, '');
+	});
 	detailContent.querySelector('#buyer-form').addEventListener('submit', submitReservation);
 	detailContent.querySelector('#clear-ticket-selection').addEventListener('click', clearTicketSelection);
 	detailContent.querySelector('#continue-ticket-selection').addEventListener('click', continueTicketSelection);
@@ -256,8 +276,16 @@ async function loadTicketPage() {
 			`${Number(result.totalElements).toLocaleString('es-CO')} números disponibles`;
 		detailContent.querySelectorAll('[data-ticket-package]').forEach(button => {
 			const size = Number(button.dataset.ticketPackage);
-			button.disabled = size > Number(result.totalElements);
+			button.disabled = size > Number(result.totalElements)
+				|| size < Number(activeRaffle.minimumTicketsPerOrder || 1);
 		});
+		if (activeRaffle.ticketSalesMode === 'PACKAGES') {
+			grid.innerHTML = '';
+			grid.hidden = true;
+			grid.style.display = 'none';
+			updateSelectionCount();
+			return;
+		}
 		const numbers = result.ticketNumbers;
 		grid.innerHTML = numbers.length ? numbers.map(number => `
 			<button class="ticket-option${selectedTickets.has(number) ? ' selected' : ''}" type="button"
@@ -287,6 +315,9 @@ async function selectRandomTicketPackage(size) {
 	error.textContent = '';
 	try {
 		const numbers = await api(`/api/raffles/${activeRaffle.id}/tickets/random?count=${size}`);
+		if (favoriteTicket !== null && !numbers.includes(favoriteTicket)) {
+			numbers[numbers.length - 1] = favoriteTicket;
+		}
 		selectedTickets = new Set(numbers);
 		detailContent.querySelectorAll('[data-ticket]').forEach(button => {
 			const selected = selectedTickets.has(Number(button.dataset.ticket));
@@ -301,7 +332,8 @@ async function selectRandomTicketPackage(size) {
 		const availableCount = Number(activeRaffle.availableTickets);
 		buttons.forEach(button => {
 			const packageSize = Number(button.dataset.ticketPackage);
-			button.disabled = packageSize > availableCount;
+			button.disabled = packageSize > availableCount
+				|| packageSize < Number(activeRaffle.minimumTicketsPerOrder || 1);
 		});
 	}
 }
@@ -328,11 +360,25 @@ function updateSelectionCount() {
 	if (clearButton) clearButton.disabled = selectedTickets.size === 0;
 	const continueButton = detailContent.querySelector('#continue-ticket-selection');
 	if (continueButton) continueButton.disabled = selectedTickets.size === 0;
+	const reserveButton = detailContent.querySelector('#buyer-form button[type="submit"]');
+	if (reserveButton) {
+		reserveButton.disabled = selectedTickets.size < Number(activeRaffle.minimumTicketsPerOrder || 1);
+	}
+	const warning = detailContent.querySelector('#minimum-warning');
+	if (warning) {
+		const minimum = Number(activeRaffle.minimumTicketsPerOrder || 1);
+		const missing = minimum - selectedTickets.size;
+		warning.textContent = selectedTickets.size && missing > 0
+			? `El mínimo de compra es de ${minimum} boletas. Te ${missing === 1 ? 'falta 1 boleta' : `faltan ${missing} boletas`}.`
+			: '';
+	}
 	const chips = detailContent.querySelector('#selected-ticket-chips');
 	if (chips) {
 		chips.innerHTML = [...selectedTickets]
 			.sort((left, right) => left - right)
-			.map(number => `<button class="selected-ticket-chip" type="button" data-remove-ticket="${number}">
+			.map(number => activeRaffle.ticketSalesMode === 'PACKAGES'
+				? `<span class="selected-ticket-chip">${escapeHtml(formatTicketNumber(number))}</span>`
+				: `<button class="selected-ticket-chip" type="button" data-remove-ticket="${number}">
 				${escapeHtml(formatTicketNumber(number))} <span aria-hidden="true">×</span>
 			</button>`).join('');
 		chips.querySelectorAll('[data-remove-ticket]').forEach(button => {
@@ -343,6 +389,7 @@ function updateSelectionCount() {
 
 function clearTicketSelection() {
 	selectedTickets.clear();
+	favoriteTicket = null;
 	detailContent.querySelectorAll('[data-ticket]').forEach(button => {
 		button.classList.remove('selected');
 		button.setAttribute('aria-pressed', 'false');
@@ -357,6 +404,46 @@ function continueTicketSelection() {
 	window.setTimeout(() => form.querySelector('input:invalid')?.focus(), 250);
 }
 
+async function searchTicketNumber(event) {
+	event.preventDefault();
+	const form = event.currentTarget;
+	const message = form.querySelector('#ticket-search-message');
+	const ticketNumber = Number(new FormData(form).get('ticketNumber'));
+	message.textContent = '';
+	try {
+		const page = await api(`/api/raffles/${activeRaffle.id}/tickets?ticketNumber=${ticketNumber}&size=50`);
+		const formatted = formatTicketNumber(ticketNumber);
+		if (!selectedTickets.has(ticketNumber) && !page.ticketNumbers.includes(ticketNumber)) {
+			message.textContent = `El número ${formatted} no está disponible.`;
+			return;
+		}
+		if (activeRaffle.ticketSalesMode !== 'PACKAGES') {
+			ticketPage = page.page;
+			await loadTicketPage();
+			const button = detailContent.querySelector(`[data-ticket="${ticketNumber}"]`);
+			button?.classList.add('search-match');
+			button?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+			message.textContent = selectedTickets.has(ticketNumber)
+				? `El número ${formatted} ya está seleccionado.`
+				: `Encontramos el número ${formatted}. Está resaltado en la lista.`;
+			return;
+		}
+		const numbers = [...selectedTickets];
+		if (numbers.length && !selectedTickets.has(ticketNumber)) {
+			const replaced = selectedTickets.has(favoriteTicket) ? numbers.indexOf(favoriteTicket) : numbers.length - 1;
+			numbers[replaced] = ticketNumber;
+			selectedTickets = new Set(numbers);
+			updateSelectionCount();
+		}
+		favoriteTicket = ticketNumber;
+		message.textContent = numbers.length
+			? `El número ${formatted} quedó incluido en tu paquete.`
+			: `El número ${formatted} está disponible. Elige un paquete para incluirlo.`;
+	} catch (error) {
+		message.textContent = error.message;
+	}
+}
+
 async function changeTicketPage(direction) {
 	ticketPage += direction;
 	await loadTicketPage();
@@ -369,6 +456,11 @@ async function submitReservation(event) {
 	error.textContent = '';
 	if (!selectedTickets.size) {
 		error.textContent = 'Selecciona al menos un número para continuar.';
+		return;
+	}
+	const minimumTickets = Number(activeRaffle.minimumTicketsPerOrder || 1);
+	if (selectedTickets.size < minimumTickets) {
+		error.textContent = `Debes reservar al menos ${minimumTickets} boletas por compra.`;
 		return;
 	}
 	const submitButton = form.querySelector('button[type="submit"]');
@@ -411,7 +503,7 @@ async function submitReservation(event) {
 		await loadWompiCheckout(reservation);
 		detailContent.querySelector('#reservation-back').addEventListener('click', () => {
 			detailSection.hidden = true;
-			detailSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+			document.querySelector('#raffles').scrollIntoView({ behavior: 'smooth', block: 'start' });
 			loadRaffles();
 		});
 		await loadRaffles();
@@ -443,6 +535,8 @@ async function loadWompiCheckout(reservation) {
 		if (checkout.redirectUrl) script.setAttribute('data-redirect-url', checkout.redirectUrl);
 		if (checkout.customerEmail) script.setAttribute('data-customer-data:email', checkout.customerEmail);
 		if (checkout.customerFullName) script.setAttribute('data-customer-data:full-name', checkout.customerFullName);
+		// Wompi draws its button when the script loads; bring it into view then.
+		script.addEventListener('load', () => checkoutArea.scrollIntoView({ behavior: 'smooth', block: 'center' }));
 		form.append(script);
 		checkoutArea.append(form);
 	} catch (error) {
@@ -597,6 +691,91 @@ async function handleLogin(event) {
 	} finally {
 		submitButton.disabled = false;
 	}
+}
+
+async function handlePasswordResetRequest() {
+	const form = document.querySelector('#login-form');
+	const email = form.elements.email;
+	const status = document.querySelector('#password-reset-request-status');
+	const button = document.querySelector('#password-reset-request-button');
+	status.textContent = '';
+	if (!email.value.trim() || !email.validity.valid) {
+		email.reportValidity();
+		return;
+	}
+
+	button.disabled = true;
+	try {
+		await api('/api/auth/password-reset/request', {
+			method: 'POST',
+			headers: await csrfHeaders(),
+			body: JSON.stringify({ email: email.value.trim() })
+		});
+		status.textContent = 'Si existe una cuenta con ese correo, recibirás un enlace para recuperar tu contraseña.';
+	} catch (error) {
+		status.textContent = error.message;
+	} finally {
+		button.disabled = false;
+	}
+}
+
+async function handlePasswordReset(event) {
+	event.preventDefault();
+	const form = event.currentTarget;
+	const error = document.querySelector('#password-reset-error');
+	const [password, confirmPassword] = [form.elements.password.value, form.elements['confirm-password'].value];
+	error.textContent = '';
+	if (password !== confirmPassword) {
+		error.textContent = 'Las contraseñas no coinciden.';
+		return;
+	}
+	if (new TextEncoder().encode(password).length > 72) {
+		error.textContent = 'La contraseña excede el límite permitido.';
+		return;
+	}
+
+	const button = form.querySelector('button[type="submit"]');
+	button.disabled = true;
+	try {
+		await api('/api/auth/password-reset/confirm', {
+			method: 'POST',
+			headers: await csrfHeaders(),
+			body: JSON.stringify({ token: passwordResetToken, password })
+		});
+		passwordResetToken = null;
+		form.reset();
+		form.hidden = true;
+		document.querySelector('#login-form').hidden = false;
+		document.querySelector('#password-reset-request-status').textContent =
+			'Tu contraseña se actualizó. Ya puedes iniciar sesión.';
+	} catch (resetError) {
+		error.textContent = resetError.message;
+	} finally {
+		button.disabled = false;
+	}
+}
+
+function requestPasswordResetFromLogin() {
+	const email = document.querySelector('#login-form').elements.email;
+	const status = document.querySelector('#password-reset-request-status');
+	status.textContent = '';
+	if (!email.value.trim() || !email.validity.valid) {
+		email.reportValidity();
+		return;
+	}
+	handlePasswordResetRequest();
+}
+
+function restorePasswordResetFromLink() {
+	const url = new URL(window.location.href);
+	passwordResetToken = url.searchParams.get('reset_token');
+	if (!passwordResetToken) return;
+	url.searchParams.delete('reset_token');
+	url.hash = '#admin';
+	window.history.replaceState({}, document.title, `${url.pathname}${url.search}${url.hash}`);
+	showView();
+	document.querySelector('#login-form').hidden = true;
+	document.querySelector('#password-reset-form').hidden = false;
 }
 
 async function handleLogout() {
@@ -838,6 +1017,8 @@ function showRaffleForm(raffle = null) {
 	form.elements.ticketPrice.value = raffle?.ticketPrice ?? '';
 	form.elements.currency.value = raffle?.currency || 'COP';
 	form.elements.maxTicketsPerOrder.value = raffle?.maxTicketsPerOrder ?? 5;
+	form.elements.minimumTicketsPerOrder.value = raffle?.minimumTicketsPerOrder ?? 1;
+	form.elements.ticketSalesMode.value = raffle?.ticketSalesMode || 'BOTH';
 	form.elements.reservationMinutes.value = raffle?.reservationMinutes ?? 15;
 	form.elements.sellerCommissionPercent.value = raffle?.sellerCommissionPercent ?? 0;
 	form.elements.prizeImageUrl.value = raffle?.prizeImageUrl || '';
@@ -875,6 +1056,8 @@ async function saveRaffle(event) {
 		ticketEndNumber: Number(values.get('ticketEndNumber')),
 		ticketPrice: Number(values.get('ticketPrice')),
 		maxTicketsPerOrder: Number(values.get('maxTicketsPerOrder')),
+		minimumTicketsPerOrder: Number(values.get('minimumTicketsPerOrder')),
+		ticketSalesMode: values.get('ticketSalesMode'),
 		reservationMinutes: Number(values.get('reservationMinutes')),
 		sellerCommissionPercent: Number(values.get('sellerCommissionPercent')),
 		currency: String(values.get('currency')).toUpperCase(),
@@ -1053,6 +1236,14 @@ function showView() {
 }
 
 document.querySelector('#login-form').addEventListener('submit', handleLogin);
+document.querySelector('#password-reset-request-button').addEventListener('click', requestPasswordResetFromLogin);
+document.querySelector('#password-reset-form').addEventListener('submit', handlePasswordReset);
+document.querySelector('#password-reset-back-button').addEventListener('click', () => {
+	passwordResetToken = null;
+	document.querySelector('#password-reset-form').reset();
+	document.querySelector('#password-reset-form').hidden = true;
+	document.querySelector('#login-form').hidden = false;
+});
 document.querySelector('#logout-button').addEventListener('click', handleLogout);
 document.querySelector('#raffle-form').addEventListener('submit', saveRaffle);
 document.querySelector('#remove-raffle-image-button').addEventListener('click', removeRaffleImage);
@@ -1084,3 +1275,4 @@ window.addEventListener('hashchange', showView);
 
 loadRaffles();
 showView();
+restorePasswordResetFromLink();

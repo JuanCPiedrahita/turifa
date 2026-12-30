@@ -5,6 +5,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 
 import com.turifa.app.enums.RaffleStatus;
+import com.turifa.app.enums.TicketSalesMode;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -44,6 +45,13 @@ public class Raffle {
 
 	@Column(name = "max_tickets_per_order", nullable = false)
 	private Integer maxTicketsPerOrder;
+
+	@Column(name = "minimum_tickets_per_order", nullable = false)
+	private Integer minimumTicketsPerOrder = 1;
+
+	@Enumerated(EnumType.STRING)
+	@Column(name = "ticket_sales_mode", nullable = false, length = 20)
+	private TicketSalesMode ticketSalesMode = TicketSalesMode.BOTH;
 
 	@Column(name = "reservation_minutes", nullable = false)
 	private Integer reservationMinutes;
@@ -148,6 +156,22 @@ public class Raffle {
 
 	public void setMaxTicketsPerOrder(Integer maxTicketsPerOrder) {
 		this.maxTicketsPerOrder = maxTicketsPerOrder;
+	}
+
+	public Integer getMinimumTicketsPerOrder() {
+		return minimumTicketsPerOrder;
+	}
+
+	public void setMinimumTicketsPerOrder(Integer minimumTicketsPerOrder) {
+		this.minimumTicketsPerOrder = minimumTicketsPerOrder;
+	}
+
+	public TicketSalesMode getTicketSalesMode() {
+		return ticketSalesMode;
+	}
+
+	public void setTicketSalesMode(TicketSalesMode ticketSalesMode) {
+		this.ticketSalesMode = ticketSalesMode;
 	}
 
 	public Integer getReservationMinutes() {

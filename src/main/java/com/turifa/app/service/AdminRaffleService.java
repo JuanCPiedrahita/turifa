@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,6 +14,7 @@ import com.turifa.app.dto.RaffleAdminRequest;
 import com.turifa.app.dto.RaffleAdminResponse;
 import com.turifa.app.enums.RaffleStatus;
 import com.turifa.app.enums.SalesChannel;
+import com.turifa.app.enums.TicketSalesMode;
 import com.turifa.app.exception.BadRequestException;
 import com.turifa.app.exception.NotFoundException;
 import com.turifa.app.exception.ReservationConflictException;
@@ -219,6 +221,21 @@ public class AdminRaffleService {
 		if (request.maxTicketsPerOrder() > ticketCount) {
 			throw new BadRequestException("El máximo por orden no puede superar el total de boletos.");
 		}
+		int minimumTicketsPerOrder = request.minimumTicketsPerOrder() == null
+				? 1
+				: request.minimumTicketsPerOrder();
+		if (request.ticketSalesMode() == TicketSalesMode.PACKAGES) {
+			if (IntStream.of(10, 20, 50)
+					.noneMatch(size -> size >= minimumTicketsPerOrder && size <= ticketCount)) {
+				throw new BadRequestException(
+						"Ningún paquete (10, 20 o 50) cumple el mínimo y el total de boletos del sorteo.");
+			}
+		} else if (minimumTicketsPerOrder > request.maxTicketsPerOrder()) {
+			throw new BadRequestException("El mínimo por orden no puede superar el máximo por orden.");
+		}
+		if (minimumTicketsPerOrder > ticketCount) {
+			throw new BadRequestException("El mínimo por orden no puede superar el total de boletos.");
+		}
 		if (request.salesStartAt() != null && request.salesEndAt() != null
 				&& request.salesStartAt().isAfter(request.salesEndAt())) {
 			throw new BadRequestException("La fecha de inicio de ventas debe preceder a la fecha de cierre.");
@@ -233,6 +250,10 @@ public class AdminRaffleService {
 		raffle.setTicketEndNumber(request.ticketEndNumber());
 		raffle.setTicketPrice(request.ticketPrice());
 		raffle.setMaxTicketsPerOrder(request.maxTicketsPerOrder());
+		raffle.setMinimumTicketsPerOrder(
+				request.minimumTicketsPerOrder() == null ? 1 : request.minimumTicketsPerOrder());
+		raffle.setTicketSalesMode(
+				request.ticketSalesMode() == null ? TicketSalesMode.BOTH : request.ticketSalesMode());
 		raffle.setReservationMinutes(request.reservationMinutes());
 		raffle.setSellerCommissionPercent(request.sellerCommissionPercent());
 		raffle.setCurrency(request.currency());
@@ -311,6 +332,7 @@ public class AdminRaffleService {
 				raffle.getTicketEndNumber(),
 				raffle.getTicketPrice(),
 				raffle.getMaxTicketsPerOrder(),
+				raffle.getMinimumTicketsPerOrder(),
 				raffle.getReservationMinutes(),
 				raffle.getSellerCommissionPercent(),
 				raffle.getCurrency(),
@@ -323,6 +345,7 @@ public class AdminRaffleService {
 				raffle.getUpdatedAt(),
 				owner == null ? null : owner.getFullName(),
 				owner == null ? null : owner.getEmail(),
-				raffle.getPrizeImageUrl());
+				raffle.getPrizeImageUrl(),
+				raffle.getTicketSalesMode());
 	}
 }

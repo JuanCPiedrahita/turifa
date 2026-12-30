@@ -48,7 +48,32 @@ class AdminRaffleServiceTest {
 		assertEquals(42L, created.id());
 		assertEquals(7L, created.createdBy());
 		assertEquals(RaffleStatus.DRAFT, created.status());
+		assertEquals(1, created.minimumTicketsPerOrder());
 		verify(ticketRepository).createAvailableTickets(42L, 10, 12);
+	}
+
+	@Test
+	void createsRaffleWithConfiguredMinimumTicketsPerOrder() {
+		when(raffleRepository.saveAndFlush(org.mockito.ArgumentMatchers.any(Raffle.class)))
+				.thenAnswer(invocation -> {
+					Raffle raffle = invocation.getArgument(0);
+					raffle.setId(42L);
+					return raffle;
+				});
+		when(ticketRepository.createAvailableTickets(42L, 10, 12)).thenReturn(3);
+
+		RaffleAdminResponse created = service.createRaffle(
+				request(10, 12, RaffleStatus.DRAFT, 2), 7L);
+
+		assertEquals(2, created.minimumTicketsPerOrder());
+	}
+
+	@Test
+	void rejectsMinimumTicketsAboveTheOrderMaximum() {
+		assertThrows(BadRequestException.class,
+				() -> service.createRaffle(request(10, 12, RaffleStatus.DRAFT, 3), 7L));
+
+		verify(raffleRepository, never()).saveAndFlush(org.mockito.ArgumentMatchers.any(Raffle.class));
 	}
 
 	@Test
@@ -210,11 +235,21 @@ class AdminRaffleServiceTest {
 	}
 
 	private RaffleAdminRequest request(int start, int end, RaffleStatus status) {
-		return request(start, end, status, null);
+		return request(start, end, status, null, 1);
 	}
 
 	private RaffleAdminRequest request(
 			int start, int end, RaffleStatus status, String prizeImageUrl) {
+		return request(start, end, status, prizeImageUrl, 1);
+	}
+
+	private RaffleAdminRequest request(
+			int start, int end, RaffleStatus status, int minimumTicketsPerOrder) {
+		return request(start, end, status, null, minimumTicketsPerOrder);
+	}
+
+	private RaffleAdminRequest request(
+			int start, int end, RaffleStatus status, String prizeImageUrl, int minimumTicketsPerOrder) {
 		return new RaffleAdminRequest(
 				" Sorteo de prueba ",
 				"Descripción",
@@ -222,6 +257,7 @@ class AdminRaffleServiceTest {
 				end,
 				new BigDecimal("25.00"),
 				2,
+				minimumTicketsPerOrder,
 				15,
 				new BigDecimal("5.00"),
 				"COP",
@@ -229,6 +265,7 @@ class AdminRaffleServiceTest {
 				null,
 				null,
 				status,
-				prizeImageUrl);
+				prizeImageUrl,
+				null);
 	}
 }

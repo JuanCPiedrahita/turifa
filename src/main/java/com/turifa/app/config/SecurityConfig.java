@@ -83,6 +83,9 @@ public class SecurityConfig {
 						.permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/auth/login")
 						.permitAll()
+						.requestMatchers(HttpMethod.POST, "/api/auth/password-reset/request",
+								"/api/auth/password-reset/confirm")
+						.permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/auth/google/enabled")
 						.permitAll()
 						.requestMatchers("/api/auth/**")

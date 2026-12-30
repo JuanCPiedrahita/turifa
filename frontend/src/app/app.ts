@@ -1,4 +1,4 @@
-import { afterNextRender, Component, ElementRef, inject, Injector, OnInit, Renderer2, ViewChild, signal } from '@angular/core';
+import { afterNextRender, Component, ElementRef, inject, Injector, isDevMode, OnInit, Renderer2, ViewChild, signal } from '@angular/core';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Checkout, ClientOrder, PaymentStatus, Raffle, RaffleApiService, Reservation, UserSession } from './raffle-api.service';
@@ -41,8 +41,9 @@ export class App implements OnInit {
   protected readonly ticketSearchMessage = signal('');
   protected readonly ticketSearchResult = signal<'success' | 'error' | ''>('');
   protected readonly ticketSearchMatch = signal<number | null>(null);
+  private readonly favoriteNumber = signal<number | null>(null);
   protected readonly ticketSearchForm = this.formBuilder.group({
-    ticketNumber: this.formBuilder.control<number | null>(null, [Validators.required, Validators.min(0)]),
+    ticketNumber: this.formBuilder.control<string | null>(null, [Validators.required]),
   });
   protected readonly reservationError = signal('');
   protected readonly reserving = signal(false);
@@ -56,6 +57,12 @@ export class App implements OnInit {
   protected readonly accountError = signal('');
   protected readonly loginError = signal('');
   protected readonly loggingIn = signal(false);
+  protected readonly passwordResetMode = signal<'request' | 'reset' | null>(null);
+  protected readonly passwordResetToken = signal<string | null>(null);
+  protected readonly passwordResetNotice = signal('');
+  protected readonly passwordResetError = signal('');
+  protected readonly requestingPasswordReset = signal(false);
+  protected readonly resettingPassword = signal(false);
   protected readonly loggingOut = signal(false);
   protected readonly googleLoginEnabled = signal(false);
   protected readonly googleLoginStatusError = signal('');
@@ -66,6 +73,13 @@ export class App implements OnInit {
   protected readonly loginForm = this.formBuilder.nonNullable.group({
     email: ['', [Validators.required, Validators.email, Validators.maxLength(254)]],
     password: ['', [Validators.required, Validators.maxLength(72)]],
+  });
+  protected readonly passwordResetRequestForm = this.formBuilder.nonNullable.group({
+    email: ['', [Validators.required, Validators.email, Validators.maxLength(254)]],
+  });
+  protected readonly passwordResetForm = this.formBuilder.nonNullable.group({
+    password: ['', [Validators.required, Validators.minLength(12), Validators.maxLength(72)]],
+    confirmPassword: ['', [Validators.required, Validators.maxLength(72)]],
   });
 
   protected readonly buyerForm = this.formBuilder.nonNullable.group({
@@ -83,12 +97,21 @@ export class App implements OnInit {
       this.accountOpen.set(true);
       this.loginError.set('No pudimos iniciar sesión con Google. Intenta nuevamente.');
     }
+    const resetToken = new URLSearchParams(window.location.search).get('reset_token');
+    if (resetToken) {
+      this.passwordResetToken.set(resetToken);
+      this.passwordResetMode.set('reset');
+      this.accountOpen.set(true);
+      const url = new URL(window.location.href);
+      url.searchParams.delete('reset_token');
+      window.history.replaceState({}, document.title, `${url.pathname}${url.search}${url.hash}`);
+    }
   }
 
   protected async restoreSession(): Promise<void> {
     try {
       const currentUser = await this.api.getCurrentUser();
-      if (this.hasManagementRole(currentUser)) {
+      if (this.hasManagementRole(currentUser) && this.passwordResetMode() !== 'reset') {
         this.redirectToManagementPortal();
       } else if (currentUser.roles.includes('CLIENT')) {
         this.user.set(currentUser);
@@ -157,12 +180,80 @@ export class App implements OnInit {
     }
   }
 
+  protected beginPasswordResetRequest(): void {
+    this.passwordResetRequestForm.controls.email.setValue(this.loginForm.controls.email.value);
+    this.passwordResetMode.set('request');
+    this.passwordResetNotice.set('');
+    this.passwordResetError.set('');
+  }
+
+  protected cancelPasswordReset(): void {
+    this.passwordResetMode.set(null);
+    this.passwordResetToken.set(null);
+    this.passwordResetNotice.set('');
+    this.passwordResetError.set('');
+    this.passwordResetForm.reset();
+  }
+
+  protected async submitPasswordResetRequest(): Promise<void> {
+    this.passwordResetRequestForm.markAllAsTouched();
+    this.passwordResetNotice.set('');
+    this.passwordResetError.set('');
+    if (this.passwordResetRequestForm.invalid || this.requestingPasswordReset()) return;
+
+    this.requestingPasswordReset.set(true);
+    try {
+      await this.api.requestPasswordReset(this.passwordResetRequestForm.getRawValue().email.trim());
+      this.passwordResetNotice.set(
+        'Si existe una cuenta con ese correo, recibirás un enlace para recuperar tu contraseña.',
+      );
+    } catch (error) {
+      this.passwordResetError.set(this.api.errorMessage(error));
+    } finally {
+      this.requestingPasswordReset.set(false);
+    }
+  }
+
+  protected async submitPasswordReset(): Promise<void> {
+    this.passwordResetForm.markAllAsTouched();
+    this.passwordResetNotice.set('');
+    this.passwordResetError.set('');
+    if (this.passwordResetForm.invalid || this.resettingPassword()) return;
+
+    const { password, confirmPassword } = this.passwordResetForm.getRawValue();
+    if (password !== confirmPassword) {
+      this.passwordResetError.set('Las contraseñas no coinciden.');
+      return;
+    }
+    const token = this.passwordResetToken();
+    if (!token) {
+      this.passwordResetError.set('El enlace no es válido. Solicita uno nuevo.');
+      return;
+    }
+
+    this.resettingPassword.set(true);
+    try {
+      await this.api.resetPassword(token, password);
+      this.passwordResetNotice.set('Tu contraseña se actualizó. Ya puedes iniciar sesión.');
+      this.passwordResetMode.set(null);
+      this.passwordResetToken.set(null);
+      this.passwordResetForm.reset();
+    } catch (error) {
+      this.passwordResetError.set(this.api.errorMessage(error));
+    } finally {
+      this.resettingPassword.set(false);
+    }
+  }
+
   private hasManagementRole(session: UserSession): boolean {
     return session.roles.some(role => role === 'ADMIN' || role === 'SELLER');
   }
 
   private redirectToManagementPortal(): void {
-    window.location.assign('/admin/index.html#admin');
+    // ng serve has no /admin/ copy of the portal; the local backend serves it.
+    window.location.assign(isDevMode()
+      ? `${window.location.protocol}//${window.location.hostname}:8080/index.html#admin`
+      : '/admin/index.html#admin');
   }
 
   protected async logout(): Promise<void> {
@@ -238,6 +329,7 @@ export class App implements OnInit {
   protected async openRaffle(raffle: Raffle): Promise<void> {
     this.activeRaffle.set(raffle);
     this.selectedNumbers.set([]);
+    this.favoriteNumber.set(null);
     this.ticketPage.set(0);
     this.ticketSearchForm.reset();
     this.ticketSearchMessage.set('');
@@ -344,8 +436,7 @@ export class App implements OnInit {
       return;
     }
 
-    const ticketNumber = this.ticketSearchForm.controls.ticketNumber.value;
-    if (ticketNumber === null) return;
+    const ticketNumber = Number(this.ticketSearchForm.controls.ticketNumber.value);
     if (ticketNumber < raffle.ticketStartNumber || ticketNumber > raffle.ticketEndNumber) {
       this.ticketSearchResult.set('error');
       this.ticketSearchMessage.set(
@@ -358,7 +449,7 @@ export class App implements OnInit {
     try {
       const page = await this.api.findAvailableTicketPage(raffle.id, ticketNumber);
       if (this.selectedNumbers().includes(ticketNumber)) {
-        this.ticketPage.set(page.page);
+        if (raffle.ticketSalesMode === 'PACKAGES') this.favoriteNumber.set(ticketNumber);
         this.ticketNumbers.set(page.ticketNumbers);
         this.totalPages.set(page.totalPages);
         this.totalAvailable.set(page.totalElements);
@@ -381,6 +472,10 @@ export class App implements OnInit {
       this.totalAvailable.set(page.totalElements);
       this.ticketSearchMatch.set(ticketNumber);
       this.ticketSearchResult.set('success');
+      if (raffle.ticketSalesMode === 'PACKAGES') {
+        this.includeFavoriteNumber(ticketNumber);
+        return;
+      }
       this.ticketSearchMessage.set(
         `Encontramos el número ${this.formatTicketNumber(ticketNumber)}. Está resaltado en la lista.`,
       );
@@ -396,6 +491,31 @@ export class App implements OnInit {
     }
   }
 
+  // Packages keep their size: the searched number replaces one of the current tickets.
+  private includeFavoriteNumber(ticketNumber: number): void {
+    const previous = this.favoriteNumber();
+    const selected = this.selectedNumbers();
+    this.favoriteNumber.set(ticketNumber);
+    const formatted = this.formatTicketNumber(ticketNumber);
+    if (!selected.length) {
+      this.ticketSearchMessage.set(`El número ${formatted} está disponible. Elige un paquete para incluirlo.`);
+      return;
+    }
+    const replaced = previous !== null && selected.includes(previous) ? previous : selected[selected.length - 1];
+    this.selectedNumbers.set(selected.map((ticket) => (ticket === replaced ? ticketNumber : ticket)));
+    this.ticketSearchMessage.set(`El número ${formatted} quedó incluido en tu paquete.`);
+  }
+
+  protected onTicketSearchInput(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const digits = input.value.replace(/\D/g, '');
+    if (digits !== input.value) {
+      input.value = digits;
+      this.ticketSearchForm.controls.ticketNumber.setValue(digits);
+    }
+    this.clearTicketSearchResult();
+  }
+
   protected clearTicketSearchResult(): void {
     this.ticketSearchMessage.set('');
     this.ticketSearchResult.set('');
@@ -404,6 +524,7 @@ export class App implements OnInit {
 
   protected clearSelectedTickets(): void {
     this.selectedNumbers.set([]);
+    this.favoriteNumber.set(null);
     this.reservationError.set('');
   }
 
@@ -415,9 +536,15 @@ export class App implements OnInit {
     window.setTimeout(() => firstInvalid?.focus(), 250);
   }
 
+  protected minimumTicketsSatisfied(): boolean {
+    const raffle = this.activeRaffle();
+    return !!raffle && this.selectedNumbers().length >= (raffle.minimumTicketsPerOrder ?? 1);
+  }
+
   protected packageAvailable(size: number): boolean {
     const raffle = this.activeRaffle();
     return !!raffle &&
+      size >= (raffle.minimumTicketsPerOrder ?? 1) &&
       size <= this.totalAvailable();
   }
 
@@ -429,7 +556,10 @@ export class App implements OnInit {
     this.reservationError.set('');
     try {
       const ticketNumbers = await this.api.getRandomAvailableTickets(raffle.id, size);
-      this.selectedNumbers.set(ticketNumbers);
+      const favorite = this.favoriteNumber();
+      this.selectedNumbers.set(favorite === null || ticketNumbers.includes(favorite)
+        ? ticketNumbers
+        : [...ticketNumbers.slice(0, -1), favorite]);
     } catch (error) {
       this.reservationError.set(this.api.errorMessage(error));
     } finally {
@@ -463,6 +593,12 @@ export class App implements OnInit {
       this.reservationError.set('Elige al menos un número para continuar.');
       return;
     }
+    if (!this.minimumTicketsSatisfied()) {
+      this.reservationError.set(
+        `Debes reservar al menos ${raffle.minimumTicketsPerOrder ?? 1} boletas por compra.`,
+      );
+      return;
+    }
 
     const buyer = this.buyerForm.getRawValue();
     this.reserving.set(true);
@@ -492,6 +628,11 @@ export class App implements OnInit {
     } finally {
       this.reserving.set(false);
     }
+  }
+
+  protected backToRaffles(): void {
+    this.closeRaffle();
+    document.querySelector('#sorteos')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   protected closeRaffle(): void {
@@ -544,6 +685,8 @@ export class App implements OnInit {
       if (checkout.customerFullName) {
         this.renderer.setAttribute(script, 'data-customer-data:full-name', checkout.customerFullName);
       }
+      // Wompi draws its button when the script loads; bring it into view then.
+      script.addEventListener('load', () => host.scrollIntoView({ behavior: 'smooth', block: 'center' }));
       this.renderer.appendChild(form, script);
       this.renderer.appendChild(host, form);
     } catch (error) {

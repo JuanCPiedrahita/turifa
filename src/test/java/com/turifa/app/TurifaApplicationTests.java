@@ -443,6 +443,7 @@ class TurifaApplicationTests {
 				1501,
 				new BigDecimal("25.00"),
 				2,
+				1,
 				15,
 				new BigDecimal("5.00"),
 				"COP",
@@ -450,7 +451,8 @@ class TurifaApplicationTests {
 				null,
 				null,
 				RaffleStatus.ACTIVE,
-				"/images/premio-mayor-byd-yuan-plus.jpg");
+				"/images/premio-mayor-byd-yuan-plus.jpg",
+				null);
 		RaffleAdminResponse created = adminRaffleService.createRaffle(activeRequest, owner.getId());
 
 		mockMvc.perform(get("/api/raffles"))
@@ -678,6 +680,7 @@ class TurifaApplicationTests {
 				end,
 				new BigDecimal("25.00"),
 				2,
+				1,
 				15,
 				commissionPercent,
 				"COP",
@@ -685,6 +688,7 @@ class TurifaApplicationTests {
 				null,
 				null,
 				RaffleStatus.DRAFT,
+				null,
 				null);
 	}
 

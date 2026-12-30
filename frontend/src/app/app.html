@@ -21,7 +21,10 @@
   <div class="account-overlay" (click)="closeAccount()">
     <section class="account-dialog" role="dialog" aria-modal="true" aria-labelledby="account-title" (click)="$event.stopPropagation()">
       <button class="account-close" type="button" aria-label="Cerrar" (click)="closeAccount()">×</button>
-      @if (user(); as account) {
+      @if (passwordResetNotice() && passwordResetMode() === null) {
+        <p class="login-notice" role="status">{{ passwordResetNotice() }}</p>
+      }
+      @if (passwordResetMode() === null && user(); as account) {
         <div class="account-heading">
           <div class="account-avatar account-avatar-large">{{ account.fullName.charAt(0).toUpperCase() }}</div>
           <div>
@@ -76,6 +79,53 @@
             </div>
           }
         }
+      } @else if (passwordResetMode() === 'request') {
+        <div class="login-heading">
+          <span class="login-spark">✳</span>
+          <p class="eyebrow eyebrow-dark">RECUPERA TU ACCESO</p>
+          <h2 id="account-title">Recuperar contraseña</h2>
+          <p>Te enviaremos un enlace para crear una nueva contraseña.</p>
+        </div>
+        <form class="login-form" [formGroup]="passwordResetRequestForm" (ngSubmit)="submitPasswordResetRequest()">
+          <label>Correo electrónico
+            <input formControlName="email" type="email" autocomplete="email" placeholder="tu@correo.com" />
+            @if (passwordResetRequestForm.controls.email.touched && passwordResetRequestForm.controls.email.invalid) {
+              <small class="field-error">Escribe un correo electrónico válido.</small>
+            }
+          </label>
+          @if (passwordResetNotice()) { <p class="login-notice" role="status">{{ passwordResetNotice() }}</p> }
+          @if (passwordResetError()) { <p class="login-error" role="alert">{{ passwordResetError() }}</p> }
+          <button class="primary-button login-submit" type="submit" [disabled]="requestingPasswordReset()">
+            {{ requestingPasswordReset() ? 'Enviando…' : 'Enviar enlace' }}
+          </button>
+          <button class="login-reset-link" type="button" (click)="cancelPasswordReset()">Volver al inicio de sesión</button>
+        </form>
+      } @else if (passwordResetMode() === 'reset') {
+        <div class="login-heading">
+          <span class="login-spark">✳</span>
+          <p class="eyebrow eyebrow-dark">ACTUALIZA TU ACCESO</p>
+          <h2 id="account-title">Crea una contraseña</h2>
+          <p>Usa al menos 12 caracteres para proteger tu cuenta.</p>
+        </div>
+        <form class="login-form" [formGroup]="passwordResetForm" (ngSubmit)="submitPasswordReset()">
+          <label>Nueva contraseña
+            <input formControlName="password" type="password" autocomplete="new-password" placeholder="Mínimo 12 caracteres" />
+            @if (passwordResetForm.controls.password.touched && passwordResetForm.controls.password.invalid) {
+              <small class="field-error">La contraseña debe tener entre 12 y 72 caracteres.</small>
+            }
+          </label>
+          <label>Confirma la nueva contraseña
+            <input formControlName="confirmPassword" type="password" autocomplete="new-password" placeholder="Repite tu contraseña" />
+            @if (passwordResetForm.controls.confirmPassword.touched && passwordResetForm.controls.confirmPassword.invalid) {
+              <small class="field-error">Confirma tu nueva contraseña.</small>
+            }
+          </label>
+          @if (passwordResetError()) { <p class="login-error" role="alert">{{ passwordResetError() }}</p> }
+          <button class="primary-button login-submit" type="submit" [disabled]="resettingPassword()">
+            {{ resettingPassword() ? 'Actualizando…' : 'Guardar contraseña' }}
+          </button>
+          <button class="login-reset-link" type="button" (click)="cancelPasswordReset()">Solicitar otro enlace</button>
+        </form>
       } @else {
         <div class="login-heading">
           <span class="login-spark">✳</span>
@@ -101,6 +151,7 @@
             {{ loggingIn() ? 'Ingresando…' : 'Iniciar sesión' }} <span aria-hidden="true">→</span>
           </button>
         </form>
+        <button class="login-reset-link" type="button" (click)="beginPasswordResetRequest()">¿Olvidaste tu contraseña?</button>
         @if (googleLoginStatusError()) {
           <p class="login-error" role="alert">{{ googleLoginStatusError() }}</p>
         } @else if (googleLoginEnabled()) {
@@ -204,7 +255,7 @@
 
   @if (activeRaffle(); as raffle) {
     <section #raffleDetail class="detail-section" aria-labelledby="detail-title">
-      <button class="back-link" type="button" (click)="closeRaffle()">← Volver a los sorteos</button>
+      <button class="back-link" type="button" (click)="backToRaffles()">← Volver a los sorteos</button>
       @if (reservation(); as receipt) {
         <div class="success-panel">
           <div class="success-icon">✓</div>
@@ -232,7 +283,7 @@
             }
           </div>
           <p class="payment-note">La reserva se confirmará cuando el pago sea recibido y verificado de forma segura.</p>
-          <button class="primary-button" type="button" (click)="closeRaffle()">Volver a los sorteos <span>→</span></button>
+          <button class="primary-button" type="button" (click)="backToRaffles()">Volver a los sorteos <span>→</span></button>
         </div>
       } @else {
         <div class="detail-heading">
@@ -251,35 +302,39 @@
 
         <div class="ticket-picker">
           <div class="picker-heading">
-            <div><p class="eyebrow eyebrow-dark">ELIGE TUS FAVORITOS</p><h3>Escoge tus números</h3></div>
+            <div><p class="eyebrow eyebrow-dark">ELIGE TUS FAVORITOS</p><h3>{{ raffle.ticketSalesMode === 'PACKAGES' ? 'Escoge tu paquete' : 'Escoge tus números' }}</h3></div>
             <span class="ticket-count">{{ totalAvailable().toLocaleString('es-CO') }} disponibles</span>
           </div>
-          <section class="ticket-packages" aria-labelledby="ticket-packages-title">
-            <div>
-              <strong id="ticket-packages-title">Elige tu jugada</strong>
-              <span>Seleccionamos números disponibles al azar. Tú confirmas la reserva.</span>
-            </div>
-            <div class="ticket-package-actions">
-              @for (package of ticketPackages; track package.size) {
-                <button type="button" class="ticket-package"
-                  [class.recommended]="package.recommended"
-                  [disabled]="selectingPackage() || !packageAvailable(package.size)"
-                  (click)="selectRandomPackage(package.size)">
-                  @if (package.recommended) { <span class="package-badge">MÁS ELEGIDO</span> }
-                  <span class="package-name">{{ package.name }}</span>
-                  <strong>{{ package.size }} boletas</strong>
-                  <span class="package-message">{{ package.message }}</span>
-                  <b>{{ formatMoney(package.size * raffle.ticketPrice, raffle.currency) }}</b>
-                </button>
-              }
-            </div>
-          </section>
+          @if (raffle.ticketSalesMode !== 'INDIVIDUAL') {
+            <section class="ticket-packages" aria-labelledby="ticket-packages-title">
+              <div>
+                <strong id="ticket-packages-title">Elige tu jugada</strong>
+                <span>Seleccionamos números disponibles al azar. Tú confirmas la reserva.</span>
+              </div>
+              <div class="ticket-package-actions">
+                @for (package of ticketPackages; track package.size) {
+                  <button type="button" class="ticket-package"
+                    [class.recommended]="package.recommended"
+                    [disabled]="selectingPackage() || !packageAvailable(package.size)"
+                    (click)="selectRandomPackage(package.size)">
+                    @if (package.recommended) { <span class="package-badge">MÁS ELEGIDO</span> }
+                    <span class="package-name">{{ package.name }}</span>
+                    <strong>{{ package.size }} boletas</strong>
+                    <span class="package-message">{{ package.message }}</span>
+                    <b>{{ formatMoney(package.size * raffle.ticketPrice, raffle.currency) }}</b>
+                  </button>
+                }
+              </div>
+            </section>
+          }
           <form class="ticket-search" [formGroup]="ticketSearchForm" (ngSubmit)="searchTicket()">
-            <label for="ticket-number-search">¿Buscas un número específico?</label>
+            <label for="ticket-number-search">{{ raffle.ticketSalesMode === 'PACKAGES' ? 'Busca un número para incluirlo en tu paquete' : '¿Buscas un número específico?' }}</label>
             <div class="ticket-search-controls">
-              <input id="ticket-number-search" formControlName="ticketNumber" type="number" inputmode="numeric"
-                [min]="raffle.ticketStartNumber" [max]="raffle.ticketEndNumber" placeholder="Ej. 027"
-                (input)="clearTicketSearchResult()" />
+              @let digits = formatTicketNumber(raffle.ticketEndNumber).length;
+              <input id="ticket-number-search" formControlName="ticketNumber" type="text" inputmode="numeric" autocomplete="off"
+                [attr.maxlength]="digits" [attr.placeholder]="'0'.repeat(digits)"
+                [style.width]="'calc(' + digits + 'ch + 48px)'" [style.flex]="'0 0 calc(' + digits + 'ch + 48px)'"
+                (input)="onTicketSearchInput($event)" />
               <button type="submit" [disabled]="searchingTicket()">
                 {{ searchingTicket() ? 'Buscando…' : 'Buscar número' }} <span aria-hidden="true">⌕</span>
               </button>
@@ -308,19 +363,29 @@
             @if (selectedNumbers().length) {
               <div class="selected-ticket-chips">
                 @for (number of selectedNumbers(); track number) {
-                  <button class="selected-ticket-chip" type="button" (click)="toggleTicket(number)"
-                    [class.search-match]="ticketSearchMatch() === number"
-                    [attr.aria-label]="'Quitar boleta ' + formatTicketNumber(number)">
-                    {{ formatTicketNumber(number) }} <span aria-hidden="true">×</span>
-                  </button>
+                  @if (raffle.ticketSalesMode === 'PACKAGES') {
+                    <span class="selected-ticket-chip" [class.search-match]="ticketSearchMatch() === number">{{ formatTicketNumber(number) }}</span>
+                  } @else {
+                    <button class="selected-ticket-chip" type="button" (click)="toggleTicket(number)"
+                      [class.search-match]="ticketSearchMatch() === number"
+                      [attr.aria-label]="'Quitar boleta ' + formatTicketNumber(number)">
+                      {{ formatTicketNumber(number) }} <span aria-hidden="true">×</span>
+                    </button>
+                  }
                 }
               </div>
+              @if (!minimumTicketsSatisfied()) {
+                @let missing = (raffle.minimumTicketsPerOrder ?? 1) - selectedNumbers().length;
+                <p class="inline-error minimum-warning" role="status">
+                  El mínimo de compra es de {{ raffle.minimumTicketsPerOrder }} boletas. Te {{ missing === 1 ? 'falta 1 boleta' : 'faltan ' + missing + ' boletas' }}.
+                </p>
+              }
               <div class="selection-total">
                 <span>{{ selectedNumbers().length }} números seleccionados</span>
                 <strong>{{ formatMoney(selectedNumbers().length * raffle.ticketPrice, raffle.currency) }}</strong>
               </div>
             } @else {
-              <p class="selected-ticket-empty">Elige un número o selecciona un paquete para comenzar.</p>
+              <p class="selected-ticket-empty">{{ raffle.ticketSalesMode === 'PACKAGES' ? 'Elige un paquete.' : raffle.ticketSalesMode === 'INDIVIDUAL' ? 'Elige tus números.' : 'Elige números o un paquete.' }} Mínimo {{ raffle.minimumTicketsPerOrder ?? 1 }} boletas por compra.</p>
             }
           </div>
           @if (ticketError()) {
@@ -329,7 +394,7 @@
             <div class="loading-state compact"><span class="spinner"></span><span>Consultando números…</span></div>
           } @else if (!ticketNumbers().length) {
             <div class="message-card empty-card"><div><strong>Ya no quedan números en esta página.</strong><p>Vuelve a los sorteos para descubrir otras oportunidades.</p></div></div>
-          } @else {
+          } @else if (raffle.ticketSalesMode !== 'PACKAGES') {
             <div #ticketGrid [class]="'ticket-grid ' + ticketGridClass(raffle)">
               @for (number of ticketNumbers(); track number) {
                 <button class="ticket-number" [class.selected]="selectedNumbers().includes(number)"
@@ -372,7 +437,11 @@
             </label>
           </div>
           @if (reservationError()) { <p class="inline-error" role="alert">{{ reservationError() }}</p> }
-          <button class="primary-button reserve-button" type="submit" [disabled]="reserving()">
+          @if (selectedNumbers().length > 0) {
+            <p class="form-footnote">Mínimo {{ raffle.minimumTicketsPerOrder ?? 1 }} boletas por compra.</p>
+          }
+          <button class="primary-button reserve-button" type="submit"
+            [disabled]="reserving() || !minimumTicketsSatisfied()">
             {{ reserving() ? 'Apartando tus números…' : 'Reservar mis números' }} <span aria-hidden="true">→</span>
           </button>
           <p class="form-footnote">Al reservar, tus números quedan apartados temporalmente mientras completas el pago.

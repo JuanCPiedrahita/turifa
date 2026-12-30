@@ -10,6 +10,8 @@ export interface Raffle {
   ticketEndNumber: number;
   ticketPrice: number;
   maxTicketsPerOrder: number;
+  minimumTicketsPerOrder: number;
+  ticketSalesMode?: 'BOTH' | 'PACKAGES' | 'INDIVIDUAL';
   currency: string;
   salesStartAt: string | null;
   salesEndAt: string | null;
@@ -122,6 +124,28 @@ export class RaffleApiService {
       this.http.post<UserSession>(
         '/api/auth/login',
         { email, password },
+        { headers: new HttpHeaders({ [csrf.headerName]: csrf.token }) },
+      ),
+    );
+  }
+
+  async requestPasswordReset(email: string): Promise<void> {
+    const csrf = await firstValueFrom(this.http.get<CsrfToken>('/api/csrf'));
+    await firstValueFrom(
+      this.http.post<void>(
+        '/api/auth/password-reset/request',
+        { email },
+        { headers: new HttpHeaders({ [csrf.headerName]: csrf.token }) },
+      ),
+    );
+  }
+
+  async resetPassword(token: string, password: string): Promise<void> {
+    const csrf = await firstValueFrom(this.http.get<CsrfToken>('/api/csrf'));
+    await firstValueFrom(
+      this.http.post<void>(
+        '/api/auth/password-reset/confirm',
+        { token, password },
         { headers: new HttpHeaders({ [csrf.headerName]: csrf.token }) },
       ),
     );

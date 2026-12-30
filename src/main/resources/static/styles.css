@@ -301,6 +301,12 @@ h1, h2, h3, p { margin-top: 0; }
 .price-pill { color: #12324b; background: #fff1be; }
 .ticket-option { background: #eef6f8; border-color: #d5e5eb; }
 .ticket-option:hover:not(:disabled), .ticket-option.selected { color: #fff; background: #0b4868; border-color: #0b4868; }
+.ticket-option.search-match { outline: 3px solid #e0a100; outline-offset: 2px; }
+.number-search { display: grid; gap: 8px; margin: 0 0 18px; font-size: 12px; font-weight: 700; }
+.number-search-controls { display: flex; gap: 9px; }
+.number-search-controls input { min-height: 43px; padding: 0 12px; border: 1px solid #d4e2e9; border-radius: 7px; font-size: 15px; letter-spacing: 1px; text-align: center; }
+.number-search-controls input:focus { border-color: #16b6c4; outline: 3px solid #16b6c41a; }
+.number-search p { margin: 0; font-weight: 400; }
 .how-section { background: linear-gradient(112deg, #e7f5f7 0%, #f4fafb 56%, #fff5d8 100%); }
 .steps article { border-color: #c8dfe6; }
 .site-footer { border-color: #dce8ee; }

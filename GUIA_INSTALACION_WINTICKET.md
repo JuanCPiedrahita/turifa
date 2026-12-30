@@ -59,6 +59,9 @@ El proyecto usa `spring.jpa.hibernate.ddl-auto=validate`: **Hibernate valida el 
    - `2026_12_08_add_raffle_prize_image_url.sql`
    - `2026_12_08_add_purchase_receipt_notifications.sql`
    - `2026_12_10_add_google_user_identities.sql`
+   - `2026_12_28_add_password_reset_tokens.sql`
+   - `2026_12_29_add_minimum_tickets_per_order.sql`
+   - `2026_12_30_add_ticket_sales_mode.sql`
 4. Para la prueba de notificaciones, verifica particularmente:
 
    ```sql
@@ -123,7 +126,7 @@ Mantén o configura en ese archivo, con los valores reales escritos **directamen
 | Imágenes | `APP_RAFFLE_IMAGES_DIRECTORY=/var/lib/winticket/raffle-images` |
 | Administrador inicial | `APP_BOOTSTRAP_ADMIN_ENABLED=false` normalmente; habilítalo solo bajo un procedimiento controlado |
 | Wompi | `APP_WOMPI_ENVIRONMENT=sandbox`, `APP_WOMPI_PUBLIC_KEY`, `APP_WOMPI_PRIVATE_KEY`, `APP_WOMPI_INTEGRITY_SECRET`, `APP_WOMPI_EVENTS_SECRET`, y si corresponde `APP_WOMPI_REDIRECT_URL` |
-| Correo | `APP_SMTP_HOST`, `APP_SMTP_PORT`, `APP_SMTP_USERNAME`, `APP_SMTP_PASSWORD`, `APP_RECEIPT_EMAIL_FROM`; si corresponde, `APP_SMTP_AUTH` y `APP_SMTP_STARTTLS` |
+| Correo | `APP_SMTP_HOST`, `APP_SMTP_PORT`, `APP_SMTP_USERNAME`, `APP_SMTP_PASSWORD`, `APP_RECEIPT_EMAIL_FROM`; para recuperación de contraseña, `APP_SECURITY_PASSWORD_RESET_EMAIL_FROM` (o el remitente de comprobantes) y `APP_PUBLIC_BASE_URL`; si corresponde, `APP_SMTP_AUTH` y `APP_SMTP_STARTTLS` |
 | WhatsApp | `APP_WHATSAPP_PHONE_NUMBER_ID`, `APP_WHATSAPP_ACCESS_TOKEN`, `APP_WHATSAPP_RECEIPT_TEMPLATE`, `APP_WHATSAPP_TEMPLATE_LANGUAGE`, opcionalmente `APP_WHATSAPP_GRAPH_API_VERSION` |
 | Google, opcional | `APP_GOOGLE_LOGIN_ENABLED`, `APP_GOOGLE_CLIENT_ID`, `APP_GOOGLE_CLIENT_SECRET`, `APP_GOOGLE_REDIRECT_URI`, `APP_GOOGLE_SUCCESS_REDIRECT_URL`, `APP_GOOGLE_FAILURE_REDIRECT_URL` |
 

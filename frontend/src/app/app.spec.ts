@@ -18,6 +18,7 @@ describe('App', () => {
     ticketEndNumber: 999,
     ticketPrice: 10000,
     maxTicketsPerOrder: 5,
+    minimumTicketsPerOrder: 1,
     currency: 'COP',
     salesStartAt: null,
     salesEndAt: null,
@@ -31,6 +32,8 @@ describe('App', () => {
     getCurrentUser: () => Promise.reject({ status: 401 }),
     getGoogleLoginStatus: () => Promise.resolve({ enabled: true }),
     login: () => Promise.resolve(clientSession),
+    requestPasswordReset: () => Promise.resolve(),
+    resetPassword: () => Promise.resolve(),
     logout: () => Promise.resolve(),
     listClientOrders: () => Promise.resolve({
       content: [],
@@ -222,6 +225,31 @@ describe('App', () => {
     expect(googleLink?.getAttribute('href')).toBe('/oauth2/authorization/google');
   });
 
+  it('should request a password reset without revealing whether the email exists', async () => {
+    const requestPasswordReset = vi.spyOn(apiMock, 'requestPasswordReset').mockResolvedValueOnce();
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    (fixture.nativeElement.querySelector('.header-cta') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('.login-reset-link') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    const email = fixture.nativeElement.querySelector('input[autocomplete="email"]') as HTMLInputElement;
+    email.value = 'camila@example.com';
+    email.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('.login-submit') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(requestPasswordReset).toHaveBeenCalledWith('camila@example.com');
+    expect(fixture.nativeElement.querySelector('.login-notice')?.textContent)
+      .toContain('Si existe una cuenta con ese correo');
+    requestPasswordReset.mockRestore();
+  });
+
   it('should restore a confirmed reservation after a payment redirect', async () => {
     window.sessionStorage.setItem(
       'turifa-confirmed-reservation',
@@ -268,6 +296,11 @@ describe('App', () => {
     const submit = new Event('submit', { bubbles: true, cancelable: true });
     expect(form.dispatchEvent(submit)).toBe(false);
     expect(submit.defaultPrevented).toBe(true);
+
+    const host = fixture.nativeElement.querySelector('.checkout-host') as HTMLElement;
+    host.scrollIntoView = vi.fn();
+    form.querySelector('script')!.dispatchEvent(new Event('load'));
+    expect(host.scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' });
   });
 
   it('should find a ticket number and show it on the matching page', async () => {
@@ -300,6 +333,11 @@ describe('App', () => {
       (fixture.nativeElement.querySelector('.selected-ticket-chip') as HTMLButtonElement).click();
       fixture.detectChanges();
       expect(fixture.nativeElement.querySelector('.selected-ticket-chip')).toBeNull();
+
+      const scrolled = vi.fn();
+      HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) { scrolled(this.id); };
+      (fixture.nativeElement.querySelector('.back-link') as HTMLButtonElement).click();
+      expect(scrolled).toHaveBeenCalledWith('sorteos');
     } finally {
       HTMLElement.prototype.scrollIntoView = scrollIntoView;
     }
@@ -331,6 +369,101 @@ describe('App', () => {
       expect(fixture.nativeElement.querySelector('.selected-ticket-count')?.textContent).toContain('20');
       expect(fixture.nativeElement.querySelectorAll('.selected-ticket-chip')).toHaveLength(20);
       expect(fixture.nativeElement.querySelector('.success-panel')).toBeNull();
+    } finally {
+      getRaffle.mockRestore();
+      HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    }
+  });
+
+  it.each([
+    { ticketSalesMode: 'PACKAGES' as const, packages: true, numbers: false },
+    { ticketSalesMode: 'INDIVIDUAL' as const, packages: false, numbers: true },
+  ])('offers only what a $ticketSalesMode raffle sells', async ({ ticketSalesMode, packages, numbers }) => {
+    const getRaffle = vi.spyOn(apiMock, 'getRaffle').mockResolvedValueOnce({ ...raffle, ticketSalesMode });
+    const scrollIntoView = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = () => {};
+    try {
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await (fixture.componentInstance as unknown as {
+        openRaffle: (value: Raffle) => Promise<void>;
+      }).openRaffle(raffle);
+      fixture.detectChanges();
+
+      expect(!!fixture.nativeElement.querySelector('.ticket-packages')).toBe(packages);
+      expect(!!fixture.nativeElement.querySelector('.ticket-search')).toBe(true);
+      expect(!!fixture.nativeElement.querySelector('.ticket-number')).toBe(numbers);
+    } finally {
+      getRaffle.mockRestore();
+      HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    }
+  });
+
+  it('includes the searched number in the chosen package', async () => {
+    const getRaffle = vi.spyOn(apiMock, 'getRaffle')
+      .mockResolvedValueOnce({ ...raffle, ticketSalesMode: 'PACKAGES' as const });
+    const scrollIntoView = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = () => {};
+    try {
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const app = fixture.componentInstance as unknown as {
+        openRaffle: (value: Raffle) => Promise<void>;
+        ticketSearchForm: { setValue: (value: { ticketNumber: number }) => void };
+        searchTicket: () => Promise<void>;
+        selectRandomPackage: (size: number) => Promise<void>;
+        selectedNumbers: () => number[];
+      };
+      await app.openRaffle(raffle);
+
+      app.ticketSearchForm.setValue({ ticketNumber: 123 });
+      await app.searchTicket();
+      await app.selectRandomPackage(10);
+
+      expect(app.selectedNumbers()).toHaveLength(10);
+      expect(app.selectedNumbers()).toContain(123);
+
+      app.ticketSearchForm.setValue({ ticketNumber: 124 });
+      await app.searchTicket();
+
+      expect(app.selectedNumbers()).toHaveLength(10);
+      expect(app.selectedNumbers()).toContain(124);
+      expect(app.selectedNumbers()).not.toContain(123);
+    } finally {
+      getRaffle.mockRestore();
+      HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    }
+  });
+
+  it('requires the raffle minimum number of tickets before reserving', async () => {
+    const getRaffle = vi.spyOn(apiMock, 'getRaffle').mockResolvedValueOnce({
+      ...raffle,
+      minimumTicketsPerOrder: 2,
+    });
+    const scrollIntoView = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = () => {};
+    try {
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await (fixture.componentInstance as unknown as {
+        openRaffle: (value: Raffle) => Promise<void>;
+      }).openRaffle(raffle);
+      fixture.detectChanges();
+
+      const ticketButtons = fixture.nativeElement.querySelectorAll('.ticket-number') as NodeListOf<HTMLButtonElement>;
+      ticketButtons[0].click();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.reserve-button')?.disabled).toBe(true);
+      expect(fixture.nativeElement.querySelector('.form-footnote')?.textContent).toContain('Mínimo 2 boletas');
+      expect(fixture.nativeElement.querySelector('.minimum-warning')?.textContent).toContain('Te falta 1 boleta.');
+
+      ticketButtons[1].click();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.minimum-warning')).toBeNull();
+      expect(fixture.nativeElement.querySelector('.reserve-button')?.disabled).toBe(false);
     } finally {
       getRaffle.mockRestore();
       HTMLElement.prototype.scrollIntoView = scrollIntoView;

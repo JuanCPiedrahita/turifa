@@ -29,6 +29,7 @@ import com.turifa.app.dto.ReservationResponse;
 import com.turifa.app.enums.RaffleStatus;
 import com.turifa.app.enums.OrderStatus;
 import com.turifa.app.enums.SalesChannel;
+import com.turifa.app.enums.TicketSalesMode;
 import com.turifa.app.enums.TicketStatus;
 import com.turifa.app.exception.BadRequestException;
 import com.turifa.app.exception.ReservationConflictException;
@@ -136,6 +137,17 @@ class TicketReservationServiceTest {
 	}
 
 	@Test
+	void rejectsReservationBelowRaffleMinimumBeforeLockingTickets() {
+		raffle.setMinimumTicketsPerOrder(2);
+		when(raffleRepository.findByIdForUpdate(4L)).thenReturn(Optional.of(raffle));
+
+		assertThrows(BadRequestException.class,
+				() -> service.reserve(4L, request(List.of(7))));
+
+		verify(ticketRepository, never()).lockByRaffleIdAndNumbers(any(Long.class), anyList());
+	}
+
+	@Test
 	void allowsRandomPackageSizesAboveTheManualSelectionLimit() {
 		List<Integer> numbers = IntStream.rangeClosed(1, 10).boxed().toList();
 		List<Ticket> tickets = numbers.stream()
@@ -150,6 +162,28 @@ class TicketReservationServiceTest {
 
 		assertEquals(10, response.ticketNumbers().size());
 		verify(orderTicketRepository).saveAll(anyList());
+	}
+
+	@Test
+	void rejectsLooseTicketsWhenRaffleOnlySellsPackages() {
+		raffle.setTicketSalesMode(TicketSalesMode.PACKAGES);
+		when(raffleRepository.findByIdForUpdate(4L)).thenReturn(Optional.of(raffle));
+
+		assertThrows(BadRequestException.class,
+				() -> service.reserve(4L, request(List.of(7, 8))));
+
+		verify(ticketRepository, never()).lockByRaffleIdAndNumbers(any(Long.class), anyList());
+	}
+
+	@Test
+	void appliesOrderMaximumToPackageSizesWhenRaffleOnlySellsIndividualTickets() {
+		raffle.setTicketSalesMode(TicketSalesMode.INDIVIDUAL);
+		when(raffleRepository.findByIdForUpdate(4L)).thenReturn(Optional.of(raffle));
+
+		assertThrows(BadRequestException.class,
+				() -> service.reserve(4L, request(IntStream.rangeClosed(1, 10).boxed().toList())));
+
+		verify(ticketRepository, never()).lockByRaffleIdAndNumbers(any(Long.class), anyList());
 	}
 
 	@Test

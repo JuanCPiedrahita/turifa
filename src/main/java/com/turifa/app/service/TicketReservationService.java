@@ -16,6 +16,7 @@ import com.turifa.app.dto.ReservationResponse;
 import com.turifa.app.enums.OrderStatus;
 import com.turifa.app.enums.RaffleStatus;
 import com.turifa.app.enums.SalesChannel;
+import com.turifa.app.enums.TicketSalesMode;
 import com.turifa.app.enums.TicketStatus;
 import com.turifa.app.exception.BadRequestException;
 import com.turifa.app.exception.NotFoundException;
@@ -86,7 +87,15 @@ public class TicketReservationService {
 				.orElseThrow(() -> new NotFoundException("Sorteo no encontrado."));
 		validateSaleIsOpen(raffle, now);
 		int requestedCount = requestedNumbers.size();
-		boolean isRandomPackage = requestedCount == 10 || requestedCount == 20 || requestedCount == 50;
+		TicketSalesMode salesMode = raffle.getTicketSalesMode();
+		boolean isRandomPackage = salesMode.allowsPackages() && TicketSalesMode.isPackageSize(requestedCount);
+		if (salesMode == TicketSalesMode.PACKAGES && !isRandomPackage) {
+			throw new BadRequestException("Este sorteo solo vende paquetes de 10, 20 o 50 boletas.");
+		}
+		if (requestedCount < raffle.getMinimumTicketsPerOrder()) {
+			throw new BadRequestException(
+					"Debes reservar al menos " + raffle.getMinimumTicketsPerOrder() + " boletas por compra.");
+		}
 		if (requestedCount > raffle.getMaxTicketsPerOrder() && !isRandomPackage) {
 			throw new BadRequestException("La cantidad de boletos supera el máximo permitido por orden.");
 		}

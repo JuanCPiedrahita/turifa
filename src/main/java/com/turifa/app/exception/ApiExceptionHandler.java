@@ -37,6 +37,12 @@ public class ApiExceptionHandler {
 		return problem(HttpStatus.BAD_REQUEST, exception.getMessage());
 	}
 
+	@ExceptionHandler(PasswordResetDeliveryException.class)
+	ResponseEntity<ProblemDetail> handlePasswordResetDelivery(PasswordResetDeliveryException exception) {
+		return problem(HttpStatus.SERVICE_UNAVAILABLE,
+				"No fue posible enviar el correo en este momento. Intenta más tarde.");
+	}
+
 	@ExceptionHandler({
 			BadCredentialsException.class,
 			DisabledException.class,
